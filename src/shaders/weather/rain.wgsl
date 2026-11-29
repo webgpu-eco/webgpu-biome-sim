@@ -8,17 +8,20 @@ struct RainParams {
   drift: f32, // sideways speed at wind strength 1
   snow: f32,  // 0 rain, 1 snow
   sway: f32,  // how far a flake wanders side to side, world units
+  underClouds: f32, // 1: only where there is cloud overhead, 0: everywhere
 }
 
 struct VSOut {
   @builtin(position) clip: vec4f,
   @location(0) corner: vec2f,
+  @location(1) wet: f32, // 0 under clear sky, 1 well under a cloud
 }
 
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var heightTex: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> rain: RainParams;
 @group(0) @binding(3) var<uniform> wind: Wind;
+@group(0) @binding(4) var<uniform> clouds: CloudParams;
 
 @vertex
 fn vs_main(@builtin(instance_index) i: u32, @builtin(vertex_index) v: u32) -> VSOut {
@@ -40,6 +43,12 @@ fn vs_main(@builtin(instance_index) i: u32, @builtin(vertex_index) v: u32) -> VS
   let drift = wind.dir * wind.strength * rain.drift;
   let path = normalize(vec3f(drift.x, -rain.speed * rate, drift.y));
   let toLand = drift * (1.0 - fall) * span / (rain.speed * rate);
+  
+  // It fell out of the cloud above where it started, which is upwind of where it lands
+  // by its whole drift. Fades in over the cloud's edge instead of cutting off.
+  let start = xz - drift * span / (rain.speed * rate);
+  let wet = mix(1.0, smoothstep(0.0, 0.3, cloudDensity(start, clouds, 0.0)), rain.underClouds);
+  
   // Snow wanders slowly side to side on top of the wind; rain.sway is 0 for rain.
   let phase = r.z * 6.283;
   let sway = vec2f(sin(wind.time * 0.8 + phase), sin(wind.time * 0.5 + phase * 1.7)) * rain.sway;
@@ -54,7 +63,10 @@ fn vs_main(@builtin(instance_index) i: u32, @builtin(vertex_index) v: u32) -> VS
 
   var out: VSOut;
   out.clip = cam.viewProj * vec4f(pos, 1);
+  // Nothing to draw under clear sky: put the quad outside the clip volume.
+  if (wet <= 0.0) { out.clip = vec4f(0, 0, 2, 1); }
   out.corner = corner;          // corner.y 0 at the drop's head, 1 at the tail
+  out.wet = wet;
   return out;
 }
 
@@ -71,5 +83,5 @@ fn fs_main(in: VSOut) -> @location(0) vec4f {
 
   let blendColor = mix(rainColor, snowColor, rain.snow);
   let a = mix(rainA, snowA * rain.alpha, rain.snow);
-  return vec4f(blendColor, a);
+  return vec4f(blendColor, a * in.wet);
 }

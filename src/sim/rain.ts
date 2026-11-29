@@ -1,9 +1,10 @@
 import type { GUI } from 'lil-gui';
 import { device, canvasFormat } from '../core/device';
 import { camera } from '../core/camera';
-import { HEIGHT_SCALE, MSAA_SAMPLES } from '../core/layout';
+import { MSAA_SAMPLES } from '../core/layout';
 import { shaderModule } from '../core/gpu';
 import { WIND_SPEED, type Wind } from './wind';
+import type { Clouds } from './clouds';
 import rainWgsl from '../shaders/weather/rain.wgsl?raw';
 
 // Matches the rainRate slider's upper bound in erosion_sim.ts; full slider = maxDrops * density.
@@ -31,19 +32,21 @@ export class Rain {
     density: 1.2,   // flakes are small dots, so it takes more of them to read as snowfall
   };
   params = {
-    snow: 0,                   // 0 rain, 1 snow
-    top: HEIGHT_SCALE * 1.3,   // where drops start, world y
+    snow: 0,             // 0 rain, 1 snow
+    underClouds: true,   // only falls where there is cloud overhead; off = over the whole map
   };
   private count = 0;
   private fallen = 0;   // distance fallen so far; accumulated so changing speed does not make drops jump
 
-  private uniforms: GPUBuffer;   // RainParams in rain.wgsl: fallen, speed, length, width, alpha, top, drift, snow, sway + pad
+  private uniforms: GPUBuffer;   // RainParams in rain.wgsl: fallen, speed, length, width, alpha, top, drift, snow, sway, underClouds + pad
+  private clouds: Clouds;
   private pipeline: GPURenderPipeline;
   private bindGroup: GPUBindGroup;
 
-  constructor(height: GPUTexture, wind: Wind) {
+  constructor(height: GPUTexture, wind: Wind, clouds: Clouds) {
+    this.clouds = clouds;
     this.uniforms = device.createBuffer({
-      size: 48,   // 9 f32 = 36 bytes, rounded up to a multiple of 16
+      size: 48,   // 10 f32 = 40 bytes, rounded up to a multiple of 16
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
@@ -78,6 +81,7 @@ export class Rain {
         { binding: 1, resource: height.createView() },
         { binding: 2, resource: { buffer: this.uniforms } },
         { binding: 3, resource: { buffer: wind.uniforms } },
+        { binding: 4, resource: { buffer: clouds.uniforms } },
       ],
     });
   }
@@ -85,6 +89,7 @@ export class Rain {
   addGui(gui: GUI) {
     const folder = gui.addFolder('Rain');
     folder.add(this.params, 'snow', 0, 1);
+    folder.add(this.params, 'underClouds').name('only under clouds');
 
     const rain = folder.addFolder('Rain look');
     rain.add(this.rain, 'speed', 5, 60);
@@ -114,10 +119,12 @@ export class Rain {
       mix('length'),
       mix('width'),
       mix('alpha'),
-      this.params.top,
+      this.clouds.height,   // drops start at the cloud base
       WIND_SPEED * mix('drift'),
       this.params.snow,
       mix('sway'),
+      // With the clouds hidden there is nothing to be under, so it falls everywhere.
+      this.params.underClouds && this.clouds.params.show ? 1 : 0,
     ]));
   }
 

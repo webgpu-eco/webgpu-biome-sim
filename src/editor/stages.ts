@@ -93,6 +93,12 @@ export class Stages {
       number('Weather', 'Season', 'cloud alpha', season, h.clouds.params, 'alpha', 0.85, 0.75, [0, 1]),
       // Rain in spring, snow in winter, sleet in between.
       number('Weather', 'Season', 'snow', season, h.rain.params, 'snow', 0, 1, [0, 1], { plain: true }),
+      // Inside Weather: rain and snow only fall where there is cloud overhead.
+      {
+        node: 'Weather', from: 'Clouds', label: 'rain area', fallback: 'everywhere',
+        isOn: () => h.rain.params.underClouds, set: (on) => (h.rain.params.underClouds = on),
+        mirror: { object: h.rain.params, property: 'underClouds' },
+      },
       // More cloud, more rain. At the spring cover of 0.4 this gives the sim's default 0.0003.
       // Off to start with: it changes how much water the erosion sim gets, and in winter that
       // water should be falling as snow, which nothing accumulates yet.

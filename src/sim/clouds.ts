@@ -18,7 +18,8 @@ export class Clouds {
     scale: 0.045,   // noise frequency; smaller = bigger clouds
     layers: 3.0,
   };
-  // Above the top of the rain streaks (see rain.ts).
+  
+  // y of the bottom layer. Rain and snow start falling from here (see rain.ts).
   readonly height = HEIGHT_SCALE * 1.5;
   // Wider than the map so the edge fade happens off the map.
   private size = WORLD_SIZE * 2.2;

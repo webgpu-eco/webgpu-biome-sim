@@ -117,8 +117,8 @@ export class EcosystemTrack implements Track {
 
   private wind = new Wind();
   private sky = new Sky();
-  private rain = new Rain(this.height, this.wind);
   private clouds = new Clouds();
+  private rain = new Rain(this.height, this.wind, this.clouds);
   private stages = new Stages({
     sky: this.sky,
     clouds: this.clouds,
