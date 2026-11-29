@@ -126,6 +126,14 @@ export class EcosystemTrack implements Track {
     erosion: this.erosion.sim,
     terrain: { isLive: () => !this.useStub, setLive: (on) => this.setTerrainLive(on) },
     plants: this.settings,
+    running: {
+      erosion: { isOn: () => this.erosion.erode, set: (on) => this.erosion.setErode(on) },
+      ecosystem: {
+        isOn: () => this.settings.play,
+        set: (on) => (this.settings.play = on),
+        mirror: { object: this.settings, property: 'play' },
+      },
+    },
   });
   private census = new Census(this.height, this.moisture, this.state, this.simParams);
   private panel = new PopulationPanel(MAX_SPECIES);

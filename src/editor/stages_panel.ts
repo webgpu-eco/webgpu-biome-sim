@@ -1,14 +1,11 @@
 import GUI, { type Controller } from 'lil-gui';
-import { NODES, type Input, type Node, type Stages } from './stages';
+import { NODES, type Input, type Mapping, type Node, type Stages, type Switch } from './stages';
 
-// The stage editor's panel, top left: one card per stage with its inputs listed in full,
-// and in the gap between two cards a clickable line for what flows from one to the next.
-//
-// This panel only says what is connected to what. The values themselves stay in the main
-// GUI on the right; clicking a stage or an input here scrolls to its controls there.
-//
-// root: the main GUI, searched for the sliders the inputs drive, so call this after
-// every stage has added its own.
+// The stage editor's panel, top left: a card per stage with its switches and inputs, and
+// between cards a clickable line for what flows into the next. Stop values are edited here;
+// everything else stays in the main GUI, and clicking a name here finds it there.
+// root is the main GUI, so call this after every stage has added its own.
+
 // Where each stage's own controls are in the main GUI: folder titles, or the top level.
 const CONTROLS: Record<Node, string[] | 'top'> = {
   Season: [],
@@ -90,6 +87,7 @@ export function addStagesPanel(stages: Stages, root: GUI) {
       revealStage(node, root);
     }, { capture: true });
     if (node === 'Season') addSeason(card, stages);
+    for (const sw of stages.switches.filter((x) => x.node === node)) refreshers.push(addSwitch(card, sw, root, refresh));
     for (const input of stages.inputs.filter((x) => x.node === node)) {
       refreshers.push(addInput(card, input, root, refresh));
     }
@@ -98,23 +96,75 @@ export function addStagesPanel(stages: Stages, root: GUI) {
   refresh();
 }
 
+// TEMPORARY season clock: stand-in controls until Ximing's season system has its own
+// (see the note on `season` in stages.ts). The Season card then shows those instead.
 function addSeason(card: GUI, stages: Stages) {
   const s = stages.season;
-  card.add(s, 'value', 0, 1).name('season').listen().onChange((v: number) => stages.setSeason(v));
+  card.add(s, 'value', 0, 1).name('season').listen();
+  card.add(s, 'now').listen().disable();
   card.add(s, 'play');
   card.add(s, 'yearSeconds', 5, 120).name('year length (s)');
 }
 
-// The rows under an input's own row: indented and dimmer, so they read as its details.
-function asDetail(c: Controller) {
-  c.domElement.style.paddingLeft = '16px';
-  c.$name.style.opacity = '0.7';
-  return c;
+// A stage's on/off, e.g. whether erosion is running.
+// Returns a function that brings it up to date.
+function addSwitch(card: GUI, sw: Switch, root: GUI, changed: () => void) {
+  const state = { on: sw.isOn() };
+  const box = card.add(state, 'on').name(sw.label).onChange((on: boolean) => {
+    sw.set(on);
+    changed();
+  });
+  box.$name.style.fontWeight = '700';
+  const mirror = sw.mirror;
+  const own = mirror && root.controllersRecursive().find((c) => c.object === mirror.object && c.property === mirror.property);
+  own?.listen();
+  if (own) {
+    box.$name.style.cursor = 'pointer';
+    box.$name.title = 'click to find this on the right';
+    // The name is the checkbox's label, so stop the click from also toggling it.
+    box.$name.addEventListener('click', (e) => {
+      e.preventDefault();
+      revealController(own);
+    });
+  }
+  return () => {
+    state.on = sw.isOn();
+    box.updateDisplay();
+  };
 }
 
-// One input: a row to pick where it comes from, and for numbers, under it, the two ends
-// of the mapping while connected. The value itself is not repeated here: disconnected, it
-// is set with the stage's own slider on the right, which a click on the name finds.
+// The input's value at each stop, in one row of small boxes to keep the panel short.
+function addStops(card: GUI, m: Mapping) {
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;gap:4px;padding:0 var(--padding) 0 calc(var(--padding) + 16px);height:var(--widget-height);margin:var(--spacing) 0;';
+  m.source.stops.forEach((stop, i) => {
+    const label = document.createElement('span');
+    // Four names do not fit in full; two letters each do, and the tooltip has the rest.
+    label.textContent = m.source.stops.length > 2 ? stop.slice(0, 2) : stop;
+    label.title = stop;
+    label.style.cssText = 'opacity:0.7;flex:none;';
+    const box = document.createElement('input');
+    box.type = 'number';
+    box.min = String(m.range[0]);
+    box.max = String(m.range[1]);
+    box.step = 'any';
+    box.value = String(m.at[i]);
+    box.title = `at ${stop}`;
+    box.style.cssText =
+      'flex:1;min-width:0;height:100%;border:0;padding:0 4px;border-radius:var(--widget-border-radius);' +
+      'background:var(--widget-color);color:var(--number-color);font:inherit;';
+    box.oninput = () => {
+      const v = parseFloat(box.value);
+      if (!Number.isNaN(v)) m.at[i] = Math.min(Math.max(v, m.range[0]), m.range[1]);
+    };
+    row.append(label, box);
+  });
+  card.$children.appendChild(row);
+  return row;
+}
+
+// One input: where it comes from, and under it, while connected, its value at each stop.
+// Disconnected, the stage's own slider sets it; clicking the name finds that slider.
 // Returns a function that brings the rows up to date.
 function addInput(card: GUI, input: Input, root: GUI, changed: () => void) {
   const onName = input.mapping?.source.name ?? input.from;
@@ -141,30 +191,21 @@ function addInput(card: GUI, input: Input, root: GUI, changed: () => void) {
     dropdown.$name.addEventListener('click', () => revealController(own));
   }
 
-  const ends: Controller[] = []; // shown while connected
-  if (m) {
-    const [lo, hi] = m.range;
-    if (!m.plain) {
-      ends.push(
-        asDetail(card.add(m, 'at0', lo, hi).name(`at ${m.source.ends[0]}`)),
-        asDetail(card.add(m, 'at1', lo, hi).name(`at ${m.source.ends[1]}`)),
-      );
-    }
-  }
+  // The value at each of the source's stops, shown while connected.
+  const stops = m && !m.pass && !m.fixed ? addStops(card, m) : undefined;
 
   return () => {
     const on = input.isOn();
     choice.source = on ? onName : input.fallback;
     dropdown.updateDisplay();
     if (m) own?.enable(!on);
-    ends.forEach((c) => c.show(on));
+    if (stops) stops.style.display = on ? 'flex' : 'none';
   };
 }
 
-// The line in the gap between two cards, with a label for what it carries. Solid with an
-// arrowhead while everything is connected, dotted while only some of it is, dashed and
-// faint while none is. Click to cut or restore all of it at once. Returns a function that
-// redraws it.
+// The line between two cards and what it carries: solid with an arrow when all of it is
+// connected, dotted when some is, faint and dashed when none. Click to cut or restore all.
+// Returns a function that redraws it.
 function addConnector(panel: GUI, stages: Stages, from: Node, to: Node, changed: () => void) {
   const carried = stages.inputs.filter((x) => x.node === to && x.from === from);
   const el = document.createElement('div');

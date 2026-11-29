@@ -1,6 +1,5 @@
 // Generates the starting terrain and clears the sim state. One thread per texel.
-// Compiled with the shared prelude (fbm from common.wgsl) and shaped like
-// terrain_stub.wgsl, so the same seed gives the same map as the stub terrain.
+// Same shaping as terrain_stub.wgsl, so a seed gives the same map either way.
 
 // Must match the Float32Array in ErosionSim.reset().
 struct Params {

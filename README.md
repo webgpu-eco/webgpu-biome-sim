@@ -14,7 +14,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173/?track=<name>`. Needs a browser with WebGPU (Chrome 113+).
+Open `http://localhost:5173/` for the full scene (the `ecosystem` track), or add `?track=<name>` for another track. Needs a browser with WebGPU (Chrome 113+).
 
 ## Milestone 1
 

@@ -1,4 +1,4 @@
-import type { GUI } from 'lil-gui';
+import type { GUI, Controller } from 'lil-gui';
 import { device } from '../core/device';
 import { GRID, WORLD_SIZE } from '../core/layout';
 import { PassTimer } from './erosion_bench';
@@ -248,6 +248,14 @@ export class ErosionSim {
     }));
   }
 
+  private toggleButton?: Controller;
+
+  // Start or pause erosion from anywhere; keeps the button's label right.
+  setErode(on: boolean) {
+    this.erode = on;
+    this.toggleButton?.name(on ? 'pause erosion' : 'start erosion');
+  }
+
   // `seed` is skipped when the caller already has its own seed control. Such a
   // caller passes a folder of its own, so the controls go straight into it.
   addGui(gui: GUI, seed = true) {
@@ -255,10 +263,8 @@ export class ErosionSim {
 
     const simFolder = seed ? gui.addFolder('Simulation') : gui;
     // One button that reads as the action it will take.
-    const toggle = simFolder.add({ toggle: () => {
-      this.erode = !this.erode;
-      toggle.name(this.erode ? 'pause erosion' : 'start erosion');
-    } }, 'toggle').name(this.erode ? 'pause erosion' : 'start erosion');
+    this.toggleButton = simFolder.add({ toggle: () => this.setErode(!this.erode) }, 'toggle');
+    this.setErode(this.erode);
     simFolder.add(this, 'erosionSteps').name('steps eroded').listen().disable();
 
     // Labels say what a control does; the symbol from the papers and the
