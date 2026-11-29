@@ -14,11 +14,12 @@ export class Clouds {
   params = {
     show: true,
     cover: 0.4,
-    scale: 0.045,   // noise frequency; smaller = bigger clouds
     alpha: 0.85,
+    scale: 0.045,   // noise frequency; smaller = bigger clouds
     layers: 3.0,
   };
-  // Above the top of the rain streaks (see rain.ts).
+  
+  // y of the bottom layer. Rain and snow start falling from here (see rain.ts).
   readonly height = HEIGHT_SCALE * 1.5;
   // Wider than the map so the edge fade happens off the map.
   private size = WORLD_SIZE * 2.2;
@@ -73,8 +74,8 @@ export class Clouds {
     const folder = gui.addFolder('Clouds');
     folder.add(this.params, 'show');
     folder.add(this.params, 'cover', 0, 1);
-    folder.add(this.params, 'scale', 0.01, 0.1);
     folder.add(this.params, 'alpha', 0, 1);
+    folder.add(this.params, 'scale', 0.01, 0.1);
     folder.add(this.params, 'layers', 1, 5).step(1);
   }
 

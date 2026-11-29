@@ -8,7 +8,8 @@ import { ClearTrack } from './tracks/clear';
 import { ErosionTrack } from './tracks/erosion';
 import { EcosystemTrack } from './tracks/ecosystem';
 
-// Pick a track with ?track=<name>. Each M1 track registers itself here.
+// The ecosystem track is the whole scene and the default. ?track=<name> picks another;
+// each M1 track registers itself here.
 const tracks: Record<string, () => Track> = {
   clear: () => new ClearTrack(),
   erosion: () => new ErosionTrack(),
@@ -23,7 +24,7 @@ stats.showPanel(0);
 document.body.appendChild(stats.dom);
 
 const gui = new GUI();
-const trackName = new URLSearchParams(location.search).get('track') ?? 'clear';
+const trackName = new URLSearchParams(location.search).get('track') ?? 'ecosystem';
 const track = tracks[trackName]();
 await track.init(gui);
 

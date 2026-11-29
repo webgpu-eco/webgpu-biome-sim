@@ -52,12 +52,9 @@ fn flux(@builtin(global_invocation_id) id: vec3u) {
   let h = me.r + me.g;           // water level
   var f = textureLoad(fluxIn, p, 0);             // old 4 flux
 
-  // Open edges: past the boundary the neighbor is the sea, a cell whose water
-  // surface always sits at WATER_LEVEL. Water that crosses the boundary takes
-  // its sediment off the map (see water()); with closed edges nothing could
-  // leave, so every basin silted up. Where the edge is dry land the neighbor
-  // is level ground instead, so the map does not end in a cliff that the
-  // runoff would carve back into the terrain.
+  // Open edges: past the boundary is the sea, its surface at WATER_LEVEL, so water and its
+  // sediment can leave (see water()). Past dry land it is level ground instead, so the map
+  // does not end in a cliff.
   let hSea = max(WATER_LEVEL, me.r);
 
   // left flux
@@ -153,14 +150,9 @@ fn water(@builtin(global_invocation_id) id: vec3u) {
     d2 = max(d2, WATER_LEVEL - me.r);
   }
 
-  // Sediment rides with the water: each pipe carries the sending cell's
-  // concentration (s / d) times the volume it moves. flux() already scaled
-  // the outflows so outSum * dt <= d * area, so a cell never sends more than
-  // it holds, and what leaves one cell arrives in its neighbor. Inside the
-  // grid that conserves the total; outSum also counts the pipes into the sea,
-  // so sediment in water that crosses the boundary is gone. The
-  // semi-Lagrangian advection this replaces dropped whatever flowed into
-  // cells where the water stops, which drained the map.
+  // Sediment rides with the water: each pipe carries the sender's concentration (s / d)
+  // times the volume it moves. flux() keeps outSum * dt <= d * area, so a cell never sends
+  // more than it holds and the total is conserved; sediment piped into the sea is gone.
   var s2 = me.b;
   if (me.g > 1e-6) { s2 -= me.b * min(outSum * sim.dt / (area * me.g), 1.0); }
   if (p.x > 0)          { s2 += carried(p + vec2i(-1, 0), in_L, area); }
@@ -263,12 +255,10 @@ fn thermal(@builtin(global_invocation_id) id: vec3u) {
   var b = me.r;
   let talus = sim.talus;
 
-  // Symmetric talus transfer: for each neighbor pair, the higher cell loses
-  // half the excess and the lower cell gains it. The neighbor computes the
-  // same pair with the opposite sign, so material is conserved in one pass.
-  // Past the boundary there is no neighbor, so nothing moves that way.
-  // Creep moves a little down every slope the same way. Without it nothing
-  // acts below the talus angle, and water erosion steepens all land up to it.
+  // Talus: for each neighbor pair the higher cell gives half the excess to the lower one.
+  // The neighbor does the same pair with the opposite sign, so one pass conserves mass.
+  // Creep moves a little down every slope too, so land below the talus angle still
+  // smooths. Nothing moves past the boundary.
   var dTotal = 0.0;
   if (p.x > 0) {
     let diff = b - textureLoad(stateIn, p + vec2i(-1, 0), 0).r;

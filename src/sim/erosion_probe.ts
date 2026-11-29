@@ -1,13 +1,9 @@
 import { device } from '../core/device';
 
-// Mass bookkeeping for the erosion sim, enabled with ?probe. Once a second it
-// reads the whole state texture back and logs the grid totals of bedrock,
-// sediment and water. The map edges are open to the sea, so bedrock + sediment
-// falls slowly as rivers carry sediment off the map; a rise, a sudden drop or
-// a NaN points at a pass that does not conserve material.
-//
-// Usage per frame, after the sim steps have been encoded:
-//   probe.frame(encoder, stateTex);
+// Mass check for the erosion sim, ?probe. Once a second it reads the state back and logs
+// total bedrock, sediment and water. Bedrock + sediment should fall slowly as rivers carry
+// it out to sea; a rise, a jump or a NaN means a pass is not conserving.
+// Per frame, after the sim steps: probe.frame(encoder, stateTex);
 export class MassProbe {
   private readBuf: GPUBuffer;
   private reading = false;
