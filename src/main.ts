@@ -7,6 +7,7 @@ import type { Track } from './core/track';
 import { ClearTrack } from './tracks/clear';
 import { ErosionTrack } from './tracks/erosion';
 import { EcosystemTrack } from './tracks/ecosystem';
+import { renderBenchOn } from './sim/render_bench';
 
 // The ecosystem track is the whole scene and the default. ?track=<name> picks another;
 // each M1 track registers itself here.
@@ -28,6 +29,11 @@ const trackName = new URLSearchParams(location.search).get('track') ?? 'ecosyste
 const track = tracks[trackName]();
 await track.init(gui);
 
+// ?renderbench runs the loop as fast as it can, see sim/render_bench.ts.
+const nextFrame: (f: FrameRequestCallback) => void = renderBenchOn()
+  ? (f) => setTimeout(() => f(performance.now()), 0)
+  : (f) => requestAnimationFrame(f);
+
 let last = performance.now();
 function frame(now: number) {
   stats.begin();
@@ -40,7 +46,7 @@ function frame(now: number) {
   device.queue.submit([encoder.finish()]);
 
   stats.end();
-  requestAnimationFrame(frame);
+  nextFrame(frame);
 }
 
-requestAnimationFrame(frame);
+nextFrame(frame);
