@@ -3,18 +3,23 @@
 // r: sun visibility // 1 is fully lit, 0 is cast shadow, blending in between
 // g: ambient occlusion (1 is sky)
 // b: curvature (laplacian of height, valleys: > 0, ridges < 0)
+// a: moisture wetness (blurred over cells and averaged over seconds)
 // reads heightfield ONLY and follows erosion + seasonal sun
 // frame refreshes band of rows to disperse cost over multiple frames
 
 struct Params {
     rowStart: u32,
     rows: u32,
+    wetBlend: f32,
+    _pad: f32
 }
 
 @group(0) @binding(0) var heightTex: texture_2d<f32>;
 @group(0) @binding(1) var featureOut: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(2) var<uniform> climate: Climate;
 @group(0) @binding(3) var<uniform> params: Params;
+@group(0) @binding(4) var moistureTex: texture_2d<f32>;
+@group(0) @binding(5) var wetState: texture_storage_2d<r32float, read_write>; // running average
 
 const CELL = WORLD_SIZE / f32(GRID); // world units per texel
 const SHADOW_STEPS = 48;
@@ -102,12 +107,35 @@ fn curvature(p: vec2i) -> f32 {
     return lap / (CELL * CELL);
 }
 
+// "tent" filter covers a 5x5 area with 9 reads
+fn blurredMoisture(p: vec2i) -> f32 {
+    var sum = 0.0;
+    var weight = 0.0;
+
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let w = f32((2 - abs(x)) * (2 - abs(y)));
+            let q = clamp(
+                p + 2 * vec2i(x, y),
+                vec2i(0),
+                vec2i(i32(GRID) - 1)
+            );
+            sum += w * textureLoad(moistureTex, q, 0).r;
+            weight += w;
+        }
+    }
+
+    return sum / weight;
+}
+
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
     let p = vec2i(gid.xy + vec2u(0u, params.rowStart));
     if (gid.y >= params.rows || p.y >= i32(GRID)) {
         return;
     }
-    
-    textureStore(featureOut, p, vec4f(sunVisibility(p), ambientOcclusion(p), curvature(p), 0.0));
+
+    let wet = mix(textureLoad(wetState, p).r, blurredMoisture(p), params.wetBlend);
+    textureStore(wetState, p, vec4f(wet, 0.0, 0.0, 0.0));
+    textureStore(featureOut, p, vec4f(sunVisibility(p), ambientOcclusion(p), curvature(p), wet));
 }

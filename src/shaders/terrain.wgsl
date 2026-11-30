@@ -85,20 +85,28 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     if (surface <= WATER_LEVEL) {
       return vec4f(gamma(waterColor(in.world)), 1.0);
     }
+
+    let snowDepth = sampleHeight(snowTex, in.uv);
     let albedo = biomeColor(surface, m, slope, in.world, sampleHeight(snowTex, in.uv));
+
+    // basic wet ground
+    // add a slowing blur because otherwise it flickers a lot
+    let snowCover = smoothstep(0.0005, 0.004, snowDepth);
+    let wet = smoothstep(0.35, 0.9, feat.a) * (1.0 - snowCover);
+    let ground = albedo * mix(1.0, 0.6, wet);
 
     if (toon.enabled != 0u) {
       // X-Toon shader: half-Lambert picks the band, distance picks the tone detail
       // tone texture carries season light color, so climate.light is NOT applied on top
       let x = (0.5 * dot(n, climate.sunDir) + 0.5) * sunVis * mix(0.7, 1.0, ao);
       let d = detailDepth(distance(in.world, cam.pos), toon);
-      let lit = albedo * xtoon(toneTex, toneSamp, x, d, toon);
+      let lit = ground * xtoon(toneTex, toneSamp, x, d, toon);
 
       return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
     }
 
     let diffuse = max(dot(n, climate.sunDir), 0.0) * SUN_COLOR * sunVis;
-    let lit = albedo * climate.light * (diffuse + ambientLight(n, sky) * ao);
+    let lit = ground * climate.light * (diffuse + ambientLight(n, sky) * ao);
     return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
   }
 
@@ -159,7 +167,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   if (draw.view >= 9u) {
     return vec4f(gamma(color), 1.0); // feature maps show the raw values
   }
-  
+
   let light = 0.55 + 0.45 * max(dot(n, climate.sunDir), 0.0);
   return vec4f(gamma(color * light), 1.0);
 }

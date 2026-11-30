@@ -115,7 +115,7 @@ export class EcosystemTrack implements Track {
   private snow = new Snow(this.height, this.season.uniforms);
   private erosion = new ErosionSim(this.height, this.moisture, this.snow.water);
   // shadows, occlusion, curvature from the heightfield, for terrain shading
-  private features = new Features(this.height, this.season.uniforms);
+  private features = new Features(this.height, this.moisture, this.season.uniforms);
   private useStub = new URLSearchParams(location.search).get('terrain') === 'stub';
   private state = createGridTexture(GRID, STATE_FORMAT, T.TEXTURE_BINDING | T.COPY_DST);
   private stateNext = createGridTexture(GRID, STATE_FORMAT, T.STORAGE_BINDING | T.COPY_SRC);
@@ -268,7 +268,7 @@ export class EcosystemTrack implements Track {
     const simDt = this.useStub ? 0.1 : this.erosion.stepDt * this.erosion.sim.stepsPerFrame;
     this.snow.frame(encoder, simDt, this.erosion.sim.rainRate);
     if (!this.useStub) this.erosion.frame(encoder);
-    this.features.frame(encoder); // after height and sun updated
+    this.features.frame(encoder, dt); // after height and sun updated
     this.wind.update(dt);
     this.sky.update();
     this.rain.update(dt, this.erosion.sim.rainRate);
