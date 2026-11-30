@@ -81,20 +81,13 @@ M1 timing (the M1 passes and defaults, before the M2 transport rewrite): one ful
 
 ### Ecosystem track
 
-Planned for M1: species placement over a terrain and a live or die time step. Done, on a stand-in terrain until the erosion track merged.
+Planned for M1: species placement over a terrain and a live or die time step. Done, on a placeholder terrain until the erosion track merged.
 
-Rules follow Cordonnier et al. 2017, cut down to live or die. Every cell scores each species
-on height, slope and moisture. Empty cells get seeded from plants nearby, occupied cells age
-and die faster the worse they fit.
+Rules follow Cordonnier et al. 2017, cut down to live or die. Every cell scores each species on height, slope and moisture. Empty cells get seeded from plants nearby, and occupied cells age and die faster the worse they fit.
 
-Everything runs on the GPU in three passes:
+It runs on the GPU in three passes. A compute pass applies the rules to every cell, a second one packs the living plants into an instance list and counts them, and one indirect draw call draws them all, so the CPU never learns how many there are.
 
-- step: one compute pass over the 512 x 512 grid applies the rules to every cell
-- compact: a second pass packs the living plants into one instance list and counts them
-- draw: one indirect draw call for all plants, so the CPU never learns how many there are
-
-`play` steps the simulation, `view` switches between the shaded scene and the height,
-moisture, slope, species and viability maps.
+`play` steps the simulation and `view` switches between the shaded scene and the height, moisture, slope, species and viability maps.
 
 ### Parametric track
 
@@ -176,34 +169,23 @@ With open edges, land is no longer conserved. What leaves is sediment that water
 
 ### Ximing: walking, wind, population census, lifecycle
 
-Planned: ground-level navigation, wind controls with flower sway, a check of where species grow on the eroded terrain, per-species population counts on the GPU with seeding and mortality verified, and lifecycle state for flower animation. All of it is done. Three fixes came up while checking the merged terrain: soil creep in the erosion, a limit on the erosion time step, and flooded plants.
+Planned: walking on the ground, wind controls with flower sway, a check of where species grow on the eroded terrain, live population counts on the GPU, and lifecycle state for the flower animation. All done, plus three fixes found while testing the merged terrain.
 
 ![Walking through the meadow in wind and rain](media/ecosystem/eco_m2_walk.jpg)
 
-*Seed 1 at 60k erosion steps, wind strength 1.9, rain rate 0.002, soil creep 0.002.*
-
 #### Walking and wind
 
-- `walk (WASD)` puts the camera at eye height. Drag to look, WASD to move, Shift to run. The terrain only exists on the GPU and erosion rewrites it every frame, so the height under the camera is read back one texel at a time and the camera eases toward it
-- the `Wind` folder sets one direction and strength for the whole scene. Flowers bend downwind along an arc from the base to the top of the stem, so leaves and the head tilt with it, in gusts that travel with the wind. Clouds drift along it and rain streaks slant with it, and neither has a speed or direction setting of its own
-- the shaded view decides water from the height of the surface at each pixel instead of once per cell, which removes a saw-tooth edge along steep shores
+`walk (WASD)` puts the camera at eye height. The terrain only exists on the GPU, so the height under the camera is read back one texel at a time. The `Wind` folder sets one direction and strength for the whole scene. Flowers bend with it, clouds drift along it and rain slants with it.
 
 #### Population census
 
-`showPopulation` opens a panel with one row per species: living plants, their mean viability, and habitat, the share of the map the species could live on. A compute pass counts all of it every frame and 144 bytes are read back. It also runs while the ecosystem is paused, so habitat follows the erosion live.
+`showPopulation` opens a panel with living plants, mean viability and habitat for each species. A compute pass counts everything every frame and only 144 bytes come back to the CPU.
 
 ![Population panel over the map](media/ecosystem/eco_m2_census.jpg)
 
-*Seed 1 at 60k erosion steps with `play` on.*
+The step pass also counts births and deaths by cause. Births minus deaths has to equal the number of living plants, and the panel checks that on every update. The stress rule predicts 0.00521 deaths per plant per step, and counted over 1,001 steps it was 0.00514.
 
-The step pass also counts births, split into seeded by a neighbour and sprouted from the seed bank, and deaths by cause: stress, crowding and old age. Two checks come out of that:
-
-- every living plant was born once and has not died, so births minus deaths must equal the count. The panel checks this on every update. It held through reseeds, seed changes and species-count changes
-- the stress rule is `mortality x (1 - viability)`. With mortality 0.04 and the measured mean viability it predicts 0.00521 deaths per plant per step. Counted over 1,001 steps on about 13,600 plants it was 0.00514. The gap is the 1.2% of plants that old age takes first each step
-
-Viability now takes the weakest of its factors instead of their product, which is the rule in Cordonnier et al. 2017.
-
-Census cost on the GPU, timed with the pass timer from the erosion track (`?track=ecosystem&bench=300&steps=20&tile=N`):
+Census cost on the GPU (`?track=ecosystem&bench=300&steps=20&tile=N`):
 
 | Cells summed per thread | Pass time |
 | --- | --- |
@@ -212,20 +194,15 @@ Census cost on the GPU, timed with the pass timer from the erosion track (`?trac
 | 4 x 4 | 26.8 us |
 | 8 x 8 | 65.4 us |
 
-*RTX 4070 Laptop, 512 x 512, seed 1, about 11,000 plants. Chrome's WebGPU developer features flag was off, so timestamps are rounded to 65.5 us. Each figure is the mean of 800 to 2,200 samples and should be rerun with the flag on.*
+*RTX 4070 Laptop, 512 x 512, seed 1, about 11,000 plants. Chrome's WebGPU developer flag was off, so timestamps are rounded to 65.5 us and each figure is a mean of 800 to 2,200 samples.*
 
-- skipping atomic adds of zero is what made it cheap. The per-cell version took 78.2 us before that and 23.9 us after
-- summing a block of cells per thread did not help beyond that, and from 8 x 8 up it hurts, because each thread walks its block one cell at a time and too few threads share the work. An earlier version took 4 ms at 64 x 64
+Skipping atomic adds of zero is what made it cheap. The version that added every cell took 78.2 us.
 
-#### Lifecycle state
+#### Lifecycle
 
-A plant that dies no longer vanishes in one step. It wilts first, then its cell frees up. The lifecycle itself is Lilian's: each plant gets its own lifespan and its own wilt length, 3 to 15 steps, and her flower shader animates growth, bloom and wilting from it. The state texture's alpha channel holds the plant's seed and the wilt steps left.
+A dying plant wilts for a few steps before its cell frees up. The lifecycle and its animation are Lilian's. On the ecosystem side a wilting plant keeps its cell but does not seed or crowd its neighbours, and the census counts it separately.
 
-The ecosystem side fits onto that. A wilting plant keeps its cell but neither seeds nor crowds its neighbours. The census counts wilting plants apart from living ones, and a death is counted when the wilt starts. The `lifecycle` view shows age and wilting per cell.
-
-#### Where species grow on the eroded terrain
-
-The `habitat` view colors every cell by the species that fits it best, occupied or not, next to the `species` view of where plants are.
+#### Species on the eroded terrain
 
 | | Species 1 | Species 2 | Species 3 | Species 4 | All |
 | --- | --- | --- | --- | --- | --- |
@@ -237,15 +214,11 @@ The `habitat` view colors every cell by the species that fits it best, occupied 
 
 *Seed 1, default settings, 512 x 512.*
 
-All four species keep habitat on the eroded map. A placement made before erosion goes stale, and with `play` on the population sorts itself back onto ground that fits.
+All four species keep habitat after erosion. Plants placed before erosion end up on ground that no longer fits them, and with `play` on the population sorts itself back.
 
 #### Fix: soil creep
 
-Left running, the erosion turned all land into needles. Measuring the steepest slope at every land cell showed why. The share of land at 60 to 70 degrees went from 12.9% before erosion to 52.0% at 100k steps. Water erosion only cuts where water is deep and fast, so channels keep deepening while the ground between them never erodes, and the thermal pass only moved material on slopes steeper than the talus limit of 66 degrees. All land steepened up to that limit and stopped there.
-
-The thermal pass now also has soil creep, a small flow down every slope (`soil creep` under Thermal erosion, default 0.002). Lowering the talus limit was tried first and only turned 66 degree needles into 43 degree pyramids.
-
-The first default was 0.004, which smoothed too much. The hills rounded off, and only 41% of the fine detail of the un-eroded terrain was left at 100k steps, against 64% at 0.002.
+Left running, erosion turned all the land into needles. Water only cuts where it is deep and fast, so channels kept deepening while the ground between them never moved. The thermal pass now has a small flow down every slope (`soil creep`, default 0.002).
 
 | No creep, 100k steps | Creep 0.002, 100k steps |
 | --- | --- |
@@ -256,13 +229,13 @@ The first default was 0.004, which smoothed too much. The hills rounded off, and
 | Land at 60 to 70 degrees | 52.0% | 26.6% | 18.0% |
 | Spikes per 1,000 land cells | 13.4 | 2.7 | 0.6 |
 
-*Seed 1, default settings, same camera. A spike is a land cell more than 0.003 above all four neighbours. Fine detail is the mean difference between a land cell and the average of its four neighbours. With creep 0.002 the highest point drops from 0.992 to 0.950.*
+*Seed 1, default settings. A spike is a land cell more than 0.003 above all four neighbours.*
 
-Erosion still never settles. Land keeps leaving through the sea edges, and faster with creep on long runs: 37.1% of the map is under water at 400k steps against 29.5% without, and the share of land at 60 to 70 degrees is back up to 33.3% by then. Pausing erosion is still how a map is kept.
+Erosion still never settles, so pausing it is how a map is kept.
 
 #### Fix: time step limit
 
-Raising the erosion `time step (dt)` covered the ground in a dotted texture. The water passes are explicit, and past a step of `cell size / (2 x sqrt(flow speed))`, 0.098 at the defaults, the water depth breaks into a checkerboard that the moisture map copies. The ground height itself does not get rougher. Raising `flow speed` does the same thing at the default step. The simulation now holds the step at 90% of that limit whatever the two sliders say.
+A large erosion time step covered the ground in a dotted texture. The water passes go unstable past a step of `cell size / (2 x sqrt(flow speed))` and the water depth breaks into a checkerboard. The step is now held at 90% of that limit whatever the sliders say.
 
 | dt | Flow speed | Limit | Water roughness |
 | --- | --- | --- | --- |
@@ -271,11 +244,11 @@ Raising the erosion `time step (dt)` covered the ground in a dotted texture. The
 | 0.05 | 6 | 0.040 | 1.04 |
 | 0.20 | 0.2 | 0.218 | 0.08 |
 
-*Seed 1, 300 simulated seconds each, measured before the limit was added. Water roughness is the mean difference between a wet cell's depth and the average of its four neighbours, over the mean depth. With the limit, dt 0.2 gives 0.13 and flow speed 6 gives 0.19.*
+*Seed 1, 300 simulated seconds each, measured before the limit was added. Water roughness is the mean difference between a wet cell's depth and its four neighbours, over the mean depth.*
 
 #### Fix: flooded plants
 
-Plants are placed once and erosion keeps moving the coast, so with `play` off some ended up standing in the sea. The compact pass now skips a plant when the ground under it is at or below the water level, so it is not drawn. The simulation still holds it, and it dies at the normal rate once `play` is on. At 400k steps with `play` off, 3,284 of 11,070 plants were in flooded cells.
+Erosion moves the coast, so some plants ended up standing in the sea. They are no longer drawn, and they die normally once `play` is on. At 400k steps with `play` off, 3,284 of 11,070 plants were in flooded cells.
 
 ### Lilian: parametric tuning, lifecycle animations, optimization, and shading
 
@@ -321,11 +294,11 @@ Originally, petals did not follow stem orientation.  This has since been correct
 
 ### Anna: seasons in the sky and weather, snow, stage editor
 
-Planned: a sky and fog for each season, rain in spring and falling snow in winter, and an editable Season -> Cloud Cover connection with manual control when it is disconnected. All three are done. The cloud-driven rain map is half done: rain is only drawn under clouds, but the erosion sim still rains evenly over the map.
+Planned: a sky and fog for each season, rain in spring and falling snow in winter, and an editable Season -> Cloud Cover connection with manual control when it is disconnected. All three are done. The cloud-driven rain map is half done: rain is only drawn under clouds, but the clouds do not yet decide where the erosion sim adds water.
 
 ![One year passing: sky, fog, cloud cover and rain or snow follow the season](media/weather/weather_m3_year.gif)
 
-One value drives all of it: `season`, 0 to 1 over the year (0 spring, 0.25 summer, 0.5 fall, 0.75 winter).
+One value drives all of it: the time of year from the season clock (`src/sim/season.ts`, in Ximing's section), 0 to 1 over the year (0 spring, 0.25 summer, 0.5 fall, 0.75 winter).
 
 #### Sky and fog
 
@@ -398,7 +371,7 @@ The Stages panel (`src/editor/`) shows the pipeline as five nodes, Season, Weath
 
 Disconnected, cloud cover is struck through on the Season link, its dropdown reads manual, and its per-season values are hidden.
 
-The season slider and auto-play in the panel are a stand-in until the shared season system drives it.
+The Season card holds the season clock's own controls, and every Season input above reads that clock.
 
 #### Performance
 
@@ -424,6 +397,71 @@ GPU time of the main render pass (terrain, plants, clouds, rain), from timestamp
 - falling only under clouds makes no measurable difference. It is there for the look, not as an optimization
 - the frame loop runs unpaced for this. Paced at 60 fps the GPU clocks down between frames and the same scene reads anywhere from 1 to 7 ms
 - the 250 frames are taken in five rounds over the whole list. Timing one setup after another let drift in the background load land on single rows, and two runs disagreed by up to 0.8 ms. In rounds, two runs agree to about 0.02 ms, except the no-weather row, which read 1.07 and 1.21
+- these were taken before the season and snow passes were merged in, so the absolute times belong to that build
+
+### Ximing: seasons, snow, dormancy, competition
+
+Planned: a season clock with manual selection, auto cycle and adjustable lengths, ground colours that change with the season, snow that builds up and melts in patches, and seasonal rules for when plants sprout, sleep, die and compete. All done.
+
+![The four seasons, walking and from above](media/ecosystem/eco_m3_seasons.jpg)
+
+#### Seasons and temperature
+
+The Season card picks a season or runs the whole year, with a length for each season. Each season sets an air temperature and ground colours. Every cell gets its own temperature from that. Higher ground is colder and slopes facing the sun are warmer, following Cordonnier et al. 2018. The temperature is not stored anywhere. Each GPU pass works it out for its own cell.
+
+![Summer and winter, with the temperature view underneath](media/ecosystem/eco_m3_temperature.jpg)
+
+#### Snow
+
+Snow is one more compute pass. When a cell is freezing, the rain that would have fallen there is kept as snow. When it warms up the snow melts in patches and the water goes back into the erosion sim. The ground gets about a third of its usual water in winter and double during the melt.
+
+| Snow melting | Water reaching the ground over a year |
+| --- | --- |
+| <img src="media/ecosystem/eco_m3_melt.gif" width="420"> | <img src="media/ecosystem/eco_m3_water_year.png" width="420"> |
+
+#### Plants through the year
+
+Each species has a cold limit, a frost hardiness, a thirst and a crowding limit.
+
+| Species | Cold limit | Hardy | Thirst | Crowd |
+| --- | --- | --- | --- | --- |
+| 1 pink | 4 | 0 | 0.05 | 3 |
+| 2 yellow | 3 | 0.8 | 0.02 | 2 |
+| 3 purple | 0 | 0.9 | 0.04 | 3 |
+| 4 white | -4 | 0.98 | 0.01 | 3 |
+
+Below its cold limit a plant dies back and sleeps until it is warm again. Hardy species mostly wake up in the same spot. Tender ones are killed by frost and come back from seed, and seeds wait for warm ground with no snow on it. A plant only has 4 bytes on the GPU and they were all used, so whether it is asleep is not stored. It is worked out from the temperature each time. Neighbours also take water from each other, so thirsty species thin out on dry ground.
+
+#### Fix: rain did not matter to the plants
+
+Turning the rain off for 20 seconds only removed 3% of the pink flowers. Soil moisture was almost entirely a fixed map and only 4% of it came from water. After raising the water weight, the same drought kills about a third of them, yellow flowers take over the dry ground, and everything recovers when the rain comes back.
+
+| Pink flowers during 20 s without rain | The same drought in the app |
+| --- | --- |
+| <img src="media/ecosystem/eco_m3_drought.png" width="420"> | <img src="media/ecosystem/eco_m3_drought.gif" width="420"> |
+
+| Rain off for 20 s | Soil moisture from water | Pink flowers | Yellow flowers |
+| --- | --- | --- | --- |
+| Before the fix | 4% | 14,375 to 13,902 | 894 to 1,131 |
+| After the fix | 18% | 7,123 to 4,550 | 5,425 to 7,051 |
+
+*Summer, seed 1, erosion paused at 30k steps.*
+
+#### Cost and checks
+
+| | Before | After |
+| --- | --- | --- |
+| Frame time | 6.6 ms | 7.0 ms |
+
+*Median of five 900 frame runs at 2878 x 1530, RTX 4070 Laptop. Runs differ by about 0.4 ms.*
+
+| Check | Result |
+| --- | --- |
+| Snow cover | 100% of land in midwinter, 3% in summer |
+| Water on land, summer = 1 | 0.34 in winter, 1.99 at the melt |
+| Plants over five summers | about 6,850 / 5,430 / 4,550 / 1,680, steady |
+| Old rules, new numbers switched off | same census as before, to the plant |
+| Erosion with nothing frozen | same totals as before |
 
 ## Shared layout
 
@@ -435,11 +473,14 @@ Defined in `src/core/layout.ts` so the three tracks merge cleanly:
 - `PlantInstance`: 32 bytes, position, species, rotation, size, open, wilt
 - `Wind`: 24-byte uniform with direction, offset, strength and time, bound by the flowers, clouds and rain
 - `Sky`: 32-byte uniform with sky color, fog density and fog start, bound by the terrain and plants and passed to `shade()`, `applyFog()` and `ambientLight()`
+- `Climate`: 48 bytes, the season's air temperature, ground colours and light tint
+- snow: `r32float` texture, stored as the water it holds
 - indirect draw args, instance count filled on the GPU
 
 ## References
 
 - G. Cordonnier et al., *Authoring Landscapes by Combining Ecosystem and Terrain Erosion Simulation*, ACM TOG 36(4), 2017
+- G. Cordonnier et al., *Interactive Generation of Time-evolving, Snow-Covered Landscapes with Avalanches*, Computer Graphics Forum 37(2), 2018
 - X. Mei, P. Decaudin, B.-G. Hu, *Fast Hydraulic Erosion Simulation and Visualization on GPU*, Pacific Graphics 2007
 - B. Jákó, B. Tóth, *Fast Hydraulic and Thermal Erosion on the GPU*, CESCG 2011
 

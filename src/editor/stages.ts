@@ -1,6 +1,7 @@
 import type { Sky } from '../sim/sky';
 import type { Clouds } from '../sim/clouds';
 import type { Rain } from '../sim/rain';
+import type { Season } from '../sim/season';
 
 // The stage editor's model: the stages, what each one takes in, where it comes from,
 // and whether the stage is running.
@@ -75,6 +76,7 @@ export type Switch = {
 // What the editor needs from the track. Each stage only owns plain values and switches;
 // nothing in them knows what drives them.
 export type StageHooks = {
+  season: Season;
   sky: Sky;
   clouds: Clouds;
   rain: Rain;
@@ -85,19 +87,7 @@ export type StageHooks = {
 };
 
 export class Stages {
-  // TEMPORARY season clock, pending Ximing's season system (selection, auto-cycle and
-  // durations are Ximing's). It exists so the weather has a season to follow in the
-  // meantime. There are three pieces to swap out, each marked "TEMPORARY season clock":
-  // this object, the lines in update() that advance and name it, and addSeason() in
-  // stages_panel.ts. What stays is the one thing the rest reads, the `season` source in
-  // the constructor: a value in 0..1 over the year (0 spring, 0.25 summer, 0.5 fall,
-  // 0.75 winter).
-  season = {
-    value: 0,
-    now: 'spring', // the nearest season, for the panel
-    play: false,
-    yearSeconds: 40, // one full year, spring back to spring
-  };
+  readonly season: Season; // sim/season.ts
   readonly inputs: Input[];
   readonly switches: Switch[];
   // Called when any input is connected or disconnected, from here or from the main GUI.
@@ -105,9 +95,9 @@ export class Stages {
   private state = '';
 
   constructor(h: StageHooks) {
-    // The only place the weather reads the season from. Point `value` at the real season
-    // once it exists; if it is not 0..1 over the year, convert here.
-    const season: Source = { name: 'Season', stops: [...SEASONS], cyclic: true, value: () => this.season.value };
+    this.season = h.season;
+    // The only place the weather reads the season from.
+    const season = h.season.source;
     const cover: Source = { name: 'Cloud cover', stops: ['clear', 'overcast'], cyclic: false, value: () => h.clouds.params.cover };
 
     const number = (
@@ -161,11 +151,7 @@ export class Stages {
   }
 
   // Call before the stages update, so they read this frame's values.
-  update(dt: number) {
-    const s = this.season;
-    // TEMPORARY season clock: advancing and naming the season belong to the season system.
-    if (s.play) s.value = (s.value + dt / s.yearSeconds) % 1;
-    s.now = SEASONS[Math.round(s.value * SEASONS.length) % SEASONS.length];
+  update() {
     for (const { mapping: m } of this.inputs) {
       if (!m?.connected) continue;
       // Rounded so the sliders that show it do not fill up with float noise.

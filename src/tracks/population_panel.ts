@@ -1,6 +1,6 @@
 import type { SpeciesCount } from '../sim/census';
 
-const COLUMNS = ['', 'plants', 'viability', 'habitat', 'seeded', 'sprouted', 'stress', 'crowded', 'aged'];
+const COLUMNS = ['', 'plants', 'asleep', 'viability', 'habitat', 'seeded', 'sprouted', 'stress', 'crowded', 'aged'];
 const HISTORY = 240; // samples in the chart
 const SAMPLE_SECONDS = 0.25;
 
@@ -50,6 +50,7 @@ export class PopulationPanel {
       const text = [
         '■',
         s.alive.toLocaleString(),
+        s.asleep.toLocaleString(),
         s.viability.toFixed(2),
         `${(s.habitat * 100).toFixed(1)}%`,
         ...s.events.map((n) => n.toLocaleString()),

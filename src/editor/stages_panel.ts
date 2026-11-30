@@ -8,7 +8,7 @@ import { NODES, type Input, type Mapping, type Node, type Stages, type Switch } 
 
 // Where each stage's own controls are in the main GUI: folder titles, or the top level.
 const CONTROLS: Record<Node, string[] | 'top'> = {
-  Season: [],
+  Season: ['Seasons'],
   Weather: ['Sky', 'Clouds', 'Rain', 'Wind'],
   Erosion: ['Erosion'],
   Ecosystem: 'top',
@@ -86,7 +86,7 @@ export function addStagesPanel(stages: Stages, root: GUI) {
       e.stopImmediatePropagation();
       revealStage(node, root);
     }, { capture: true });
-    if (node === 'Season') addSeason(card, stages);
+    if (node === 'Season') stages.season.addCard(card);
     for (const sw of stages.switches.filter((x) => x.node === node)) refreshers.push(addSwitch(card, sw, root, refresh));
     for (const input of stages.inputs.filter((x) => x.node === node)) {
       refreshers.push(addInput(card, input, root, refresh));
@@ -94,16 +94,6 @@ export function addStagesPanel(stages: Stages, root: GUI) {
     if (i + 1 < NODES.length) refreshers.push(addConnector(panel, stages, node, NODES[i + 1], refresh));
   });
   refresh();
-}
-
-// TEMPORARY season clock: stand-in controls until Ximing's season system has its own
-// (see the note on `season` in stages.ts). The Season card then shows those instead.
-function addSeason(card: GUI, stages: Stages) {
-  const s = stages.season;
-  card.add(s, 'value', 0, 1).name('season').listen();
-  card.add(s, 'now').listen().disable();
-  card.add(s, 'play');
-  card.add(s, 'yearSeconds', 5, 120).name('year length (s)');
 }
 
 // A stage's on/off, e.g. whether erosion is running.

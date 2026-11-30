@@ -31,6 +31,14 @@ struct Sky {
   fogStart: f32,    // distance from the camera where fog begins, world units
 }
 
+// sim/season.ts
+struct Climate {
+  grass: vec3f,
+  airTemp: f32, // deg C at sea level
+  dryGrass: vec3f,
+  light: vec3f, // sun tint
+}
+
 // plant lifecycle (ecosystem controls when plant dies, compact controls look)
 // state.a has per-plant seed, then the wilt is a countdown in steps
 // 0: not wilting
@@ -213,6 +221,14 @@ fn gradientNormal(g: vec2f) -> vec3f {
 fn gradientSlope(g: vec2f) -> f32 {
   let t = length(g);
   return t / (1.0 + t);
+}
+
+// deg C at a cell after Cordonnier et al. 2018: colder with height, warmer facing the sun
+const LAPSE = 20.0;      // lost from sea level to the top
+const SUN_WARMTH = 10.0; // gained in full sun
+
+fn temperature(air: f32, h: f32, n: vec3f) -> f32 {
+  return air - LAPSE * h + SUN_WARMTH * (max(dot(n, SUN_DIR), 0.0) - SUN_DIR.y);
 }
 
 const SUN_COLOR = vec3f(1.0, 0.95, 0.85);

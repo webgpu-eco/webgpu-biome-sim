@@ -33,7 +33,7 @@ export class ErosionSim {
     dt: 0.05,        // simulation step, not frame time
     rainRate: 0.0003, // mean water depth settles at rainRate / Ke
     stepsPerFrame: 2,
-    moistureScale: 10.0,
+    moistureScale: 60.0,
     pipeCoeff: 1.0,
     cellSize,
     Kc: 0.001,       // sediment capacity
@@ -46,7 +46,7 @@ export class ErosionSim {
     talus: 0.025,    // height units; heights are in [0,1], so 0.025 is about 66 deg at 18x height scale
     creep: 0.002,    // soil creep on every slope; 0 lets water erosion steepen all land to the talus angle
     moistureTau: 2.0, // time constant for moisture to follow water depth (see export.wgsl)
-    baseline: 1.0,    // weight of the height/noise moisture baseline; 0 = water only
+    baseline: 0.75,   // weight of the height/noise moisture baseline; 0 = water only
   };
 
   stateTex!: GPUTexture[];   // b: height, d: water depth, s: sediment
@@ -77,7 +77,12 @@ export class ErosionSim {
   exportPipeline!: GPUComputePipeline;
   exportBindGroups!: GPUBindGroup[];
 
-  constructor(height: GPUTexture, moisture: GPUTexture) {
+  // snowWater: see rain() in erosion.wgsl, all zero by default
+  constructor(
+    height: GPUTexture,
+    moisture: GPUTexture,
+    snowWater = device.createTexture({ size: [GRID, GRID], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING }),
+  ) {
     this.height = height;
     this.moisture = moisture;
 
@@ -200,6 +205,7 @@ export class ErosionSim {
         { binding: 0, resource: {buffer: this.simUniforms } },
         { binding: 1, resource: this.stateTex[i].createView() },
         { binding: 2, resource: this.stateTex[1-i].createView() },
+        { binding: 7, resource: snowWater.createView() },
       ],
     }));
 
@@ -288,7 +294,7 @@ export class ErosionSim {
     thermal.add(this.sim, 'creep', 0, 0.02).name('soil creep');
 
     const moisture = simFolder.addFolder('Moisture').close();
-    moisture.add(this.sim, 'moistureScale', 1, 50).name('water weight');
+    moisture.add(this.sim, 'moistureScale', 1, 100).name('water weight');
     moisture.add(this.sim, 'moistureTau', 0.1, 20).name('lag (sim s)');
     moisture.add(this.sim, 'baseline', 0.0, 1.0).name('terrain baseline');
   }
@@ -337,14 +343,18 @@ export class ErosionSim {
     this.erosionSteps = 0;
   }
 
+  // The water passes are explicit: past cellSize / (2 sqrt(pipeCoeff)) the water depth breaks
+  // into a checkerboard, so the step stays under it.
+  get stepDt() {
+    return Math.min(this.sim.dt, (0.9 * cellSize) / (2 * Math.sqrt(this.sim.pipeCoeff)));
+  }
+
   // Encode this frame's sim steps plus one export. Call once per frame.
   frame(encoder: GPUCommandEncoder) {
     if (this.dirty) this.reset(encoder);
     this.bench?.beginFrame();
 
-    // The water passes are explicit: past cellSize / (2 sqrt(pipeCoeff)) the water depth breaks
-    // into a checkerboard, so the step stays under it.
-    const dt = Math.min(this.sim.dt, (0.9 * cellSize) / (2 * Math.sqrt(this.sim.pipeCoeff)));
+    const dt = this.stepDt;
 
     // Field order must match SimParams.
     device.queue.writeBuffer(this.simUniforms, 0, new Float32Array([
