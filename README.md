@@ -373,11 +373,42 @@ Defined in `src/core/layout.ts` so the three tracks merge cleanly:
 - snow: `r32float` texture, stored as the water it holds
 - indirect draw args, instance count filled on the GPU
 
+### Lilian: Improved Shading, Stylized Lighting, Terrain Features
+
+#### Seasonal sun elevations
+
+#### X-Toon stylized shading
+[X-Toon shader reference](https://dl.acm.org/doi/epdf/10.1145/1124728.1124749)
+
+<img width="783" height="579" alt="Screenshot 2026-11-30 092919" src="https://github.com/user-attachments/assets/22a9aca1-062d-4104-ae8d-6874bdeeff3c" />
+
+<img width="803" height="645" alt="Screenshot 2026-11-30 092957" src="https://github.com/user-attachments/assets/2a72e758-fc92-474f-850f-70da02e4a8fd" />
+
+<img width="827" height="655" alt="Screenshot 2026-11-30 093007" src="https://github.com/user-attachments/assets/04496717-e5ac-4877-be6d-4e3423c65529" />
+
+<img width="175" height="518" alt="Screenshot 2026-11-30 093309" src="https://github.com/user-attachments/assets/0564b953-9e81-40eb-bebb-758e1dc5db46" />
+
+
+
+#### Compute Terrain features
+
+Ambient Occlusion:
+<img width="824" height="563" alt="Screenshot 2026-11-30 100728" src="https://github.com/user-attachments/assets/54a6fd11-d0eb-4094-b1ac-2cc508310191" />
+
+
+#### Moisture-based ground wet texture
+
+#### Fix: Flickering moisture
+
+<img width="698" height="353" alt="Screenshot 2026-11-30 125317" src="https://github.com/user-attachments/assets/37a9493b-a145-407e-9bd1-c00481db990e" />
+
+
 ## References
 
 - G. Cordonnier et al., *Authoring Landscapes by Combining Ecosystem and Terrain Erosion Simulation*, ACM TOG 36(4), 2017
 - G. Cordonnier et al., *Interactive Generation of Time-evolving, Snow-Covered Landscapes with Avalanches*, Computer Graphics Forum 37(2), 2018
 - X. Mei, P. Decaudin, B.-G. Hu, *Fast Hydraulic Erosion Simulation and Visualization on GPU*, Pacific Graphics 2007
 - B. Jákó, B. Tóth, *Fast Hydraulic and Thermal Erosion on the GPU*, CESCG 2011
+- P. Barla, J. Thollot, L. Markosian, *X-Toon: An Extended Toon Shader*, ACM NPAR '06, 2006
 
 Pitch slides and milestone presentations live in `milestones/`.
