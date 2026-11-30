@@ -382,9 +382,9 @@ Defined in `src/core/layout.ts` so the three tracks merge cleanly:
 
 <img height="550" alt="Screenshot 2026-11-30 092919" src="https://github.com/user-attachments/assets/22a9aca1-062d-4104-ae8d-6874bdeeff3c" />
 
-<img height="550" alt="Screenshot 2026-11-30 092957" src="https://github.com/user-attachments/assets/2a72e758-fc92-474f-850f-70da02e4a8fd" />
+<img height="400" alt="Screenshot 2026-11-30 093007" src="https://github.com/user-attachments/assets/04496717-e5ac-4877-be6d-4e3423c65529" />
 
-<img height="550" alt="Screenshot 2026-11-30 093007" src="https://github.com/user-attachments/assets/04496717-e5ac-4877-be6d-4e3423c65529" />
+<img height="400" alt="Screenshot 2026-11-30 092957" src="https://github.com/user-attachments/assets/2a72e758-fc92-474f-850f-70da02e4a8fd" />
 
 <img idth="175" height="518" alt="Screenshot 2026-11-30 093309" src="https://github.com/user-attachments/assets/0564b953-9e81-40eb-bebb-758e1dc5db46" />
 
