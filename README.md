@@ -378,7 +378,12 @@ Defined in `src/core/layout.ts` so the three tracks merge cleanly:
 #### Seasonal sun elevations
 
 #### X-Toon stylized shading
-[X-Toon shader reference](https://dl.acm.org/doi/epdf/10.1145/1124728.1124749)
+
+In "traditional" toon shading, a 1D texture is used for tone lookup.  The [X-Toon shader](https://dl.acm.org/doi/epdf/10.1145/1124728.1124749) details an improved method that extends basic toon shading, importantly using a 2D texture, with the second dimension being responsible for tone detail.  When implemented, this can vary based on depth, which can help contribute to some distance-based visual effects and clarity.
+
+
+
+<img width="800" height="437" alt="webgpu-biome-sim-GoogleChrome2026-11-3012-46-42-ezgif com-video-to-gif-converter" src="https://github.com/user-attachments/assets/ec7e229b-bdfd-420d-8a0c-3c5d5c8488f4" />
 
 <img height="550" alt="Screenshot 2026-11-30 092919" src="https://github.com/user-attachments/assets/22a9aca1-062d-4104-ae8d-6874bdeeff3c" />
 
@@ -392,14 +397,22 @@ Defined in `src/core/layout.ts` so the three tracks merge cleanly:
 
 #### Compute Terrain features
 
+From Milestone 2, our terrain still looks rather plain.
+
+Sun visibility
+
 Ambient Occlusion on base shading (no toon):
 
 <img width="824" height="563" alt="Screenshot 2026-11-30 100728" src="https://github.com/user-attachments/assets/54a6fd11-d0eb-4094-b1ac-2cc508310191" />
 
+Curvature:
 
-#### Moisture-based ground wet texture
+**Moisture-based ground wetness.**  When water recedes, they now leave behind a delayed ring of slightly darker terrain, simulating damp ground where water is evaporating from.  The wetness is computed based on the moisture map.
 
 #### Fix: Flickering moisture
+
+The darkened terrain was originally colored where moisture is high.  However, because rain and snowmelt from erosion constantly move the water film each frame, the terrain darkening becomes noisy and there is a jittering effect.  To amend this, terrain wetness is now a feature pass that uses a spatial blurring method to smooth out the jittering.  A running average updates independent of framerate.  The blurring comes from a tent filter that cleans per-cell noise and softens edges.  Visual smoothing can be increased using a time-based blending parameter.  Although it is not perfect for all procedural terrains (especially where there are drastic changes in height and topology), this largely fixes the issue.
+
 
 <img width="698" height="353" alt="Screenshot 2026-11-30 125317" src="https://github.com/user-attachments/assets/37a9493b-a145-407e-9bd1-c00481db990e" />
 
