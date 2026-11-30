@@ -317,6 +317,114 @@ Originally, petals did not follow stem orientation.  This has since been correct
 
 <img width="965" height="560" alt="Screenshot 2026-11-18 132257" src="https://github.com/user-attachments/assets/6e376071-13cd-4f86-8661-d45c8baa723f" />
 
+## Milestone 3
+
+### Anna: seasons in the sky and weather, snow, stage editor
+
+Planned: a sky and fog for each season, rain in spring and falling snow in winter, and an editable Season -> Cloud Cover connection with manual control when it is disconnected. All three are done. The cloud-driven rain map is half done: rain is only drawn under clouds, but the erosion sim still rains evenly over the map.
+
+![One year passing: sky, fog, cloud cover and rain or snow follow the season](media/weather/weather_m3_year.gif)
+
+One value drives all of it: `season`, 0 to 1 over the year (0 spring, 0.25 summer, 0.5 fall, 0.75 winter).
+
+#### Sky and fog
+
+- `Sky` (`src/sim/sky.ts`) is a 32-byte uniform holding the sky color, fog density and fog start distance. In M2 these were constants in the shaders
+- the terrain and plant shaders bind it. Fog is `1 - exp(-max(d - fogStart, 0) * fogDensity)` toward the sky color, the ambient term takes half the sky color on upward-facing normals, the water mixes in 35% of it, and the render pass clears to it
+- each season has a look, and the CPU blends the two nearest with smoothstep, so a season holds for a while before it turns
+
+| season | sky | fog density | fog start |
+| --- | --- | --- | --- |
+| spring | light blue | 0.002 | 60 |
+| summer | deeper blue | 0.001 | 80 |
+| fall | warm haze | 0.003 | 50 |
+| winter | pale grey | 0.004 | 40 |
+
+| spring | summer |
+| --- | --- |
+| <img src="media/weather/weather_m3_spring.jpg" width="420"> | <img src="media/weather/weather_m3_summer.jpg" width="420"> |
+
+| fall | winter |
+| --- | --- |
+| <img src="media/weather/weather_m3_fall.jpg" width="420"> | <img src="media/weather/weather_m3_winter.jpg" width="420"> |
+
+#### Rain and snow
+
+Rain was already stateless in M2: every instance is a camera-facing quad whose landing point and phase come from hashing the instance ID. Snow reuses the same quads and the same draw call.
+
+- `Rain` (`src/sim/rain.ts`) keeps two sets of numbers, a rain look and a snow look. One control, `snow` from 0 to 1, blends all of them on the CPU before the uniform is written
+- toward snow the fall speed drops from 25 to 3, the quad goes from a 1.2 x 0.04 streak to a 0.2 x 0.2 square, it picks up a quarter as much wind drift, and there are 1.2 times as many
+- in the fragment shader a raindrop is a streak that fades from head to tail and a flake is a soft round dot, `1 - smoothstep(0.3, 0.5, d)` from the center of the quad. `snow` mixes the two
+- each flake gets a size of 0.6 to 1.4 from its hash and wanders on two sines with its own phase. Every drop, rain or snow, falls at 0.8 to 1.2 of the base speed so they do not move as one sheet
+- `snow` follows the season: 0 until fall, 1 in winter, eased in between. Halfway there the blended numbers give short, thick, slow streaks, which reads as sleet
+- the count is `rainRate / 0.005 * 20000`, times 1.2 for snow
+
+| rain | sleet | snow |
+| --- | --- | --- |
+| <img src="media/weather/weather_m3_close_rain.jpg" width="280"> | <img src="media/weather/weather_m3_close_sleet.jpg" width="280"> | <img src="media/weather/weather_m3_close_snow.jpg" width="280"> |
+
+Same seed and camera, with the rain rate raised to 0.003 so the drops show at this size.
+
+Rain and snow only fall under clouds:
+
+- a drop starts at the cloud base and is carried by the wind as it falls, so it lands downwind of where it started. The vertex shader works that start point out, `landing - drift * fallTime`, and samples `cloudDensity()` there. That is the function the cloud layers draw with, so the two always agree
+- `smoothstep(0, 0.3, density)` scales the alpha, which thins the rain at the edge of a cloud. At zero the vertex is written outside the clip volume, so the quad is clipped before it is rasterized
+- with the clouds hidden it falls over the whole map
+
+#### Stage editor
+
+The Stages panel (`src/editor/`) shows the pipeline as five nodes, Season, Weather, Erosion, Ecosystem and Flowers, with a line between them for each input.
+
+- a numeric input is a mapping: a source in 0..1 with named stops, one target value per stop, and a blend between the two nearest, eased when the source is the season. The per-stop values are edited in the panel
+- clicking a line disconnects that input. Its mapping is skipped and the stage keeps whatever its own control says
+- inputs are evaluated in order once a frame, before the stages update, so cloud cover is current by the time rain rate reads it
+- the stages only hold plain values and do not know what drives them, so the editor adds no GPU work
+- Erosion and Ecosystem each have a switch for whether their simulation is running, and clicking a bold name finds its controls in the main GUI
+
+| input | from | connected | disconnected |
+| --- | --- | --- | --- |
+| sky | Season | the season, passed through | season slider |
+| cloud cover | Season | 0.4, 0.25, 0.45, 0.53 from spring to winter | cover slider |
+| cloud alpha | Season | 0.85, 0.85, 0.8, 0.75 | alpha slider |
+| snow | Season | 0, 0, 0, 1 | snow slider |
+| rain area | Clouds | only under clouds | everywhere |
+| rain rate | Weather | 0.0001 clear to 0.0006 overcast, by cloud cover | rain rate slider (the default) |
+| terrain | Erosion | the live erosion sim | noise stub |
+| plants | Ecosystem | drawn | none |
+
+| the whole panel | cloud cover follows the season | that link disconnected |
+| --- | --- | --- |
+| <img src="media/weather/editor_m3_flow.png" width="200"> | <img src="media/weather/editor_m3_connected.png" width="330"> | <img src="media/weather/editor_m3_link_cut.png" width="330"> |
+
+Disconnected, cloud cover is struck through on the Season link, its dropdown reads manual, and its per-season values are hidden.
+
+The season slider and auto-play in the panel are a stand-in until the shared season system drives it.
+
+#### Performance
+
+GPU time of the main render pass (terrain, plants, clouds, rain), from timestamp queries. Median of 250 frames per setup at 2290 x 1118 with 4x MSAA on an RTX 3090 Ti. `?renderbench=250` reruns it and prints this table to the console (`src/sim/render_bench.ts`).
+
+| setup | ms |
+| --- | --- |
+| terrain and plants, no weather | 1.07 |
+| rain, 1.2k drops (the default rain rate) | 1.07 |
+| rain, 5k drops | 1.18 |
+| rain, 20k drops | 1.18 |
+| snow, 24k flakes | 1.19 |
+| clouds, 1 layer | 1.26 |
+| clouds, 3 layers (the default) | 1.45 |
+| clouds, 5 layers | 1.71 |
+| 3 layers and 20k drops, falling everywhere | 1.48 |
+| 3 layers and 20k drops, only under clouds | 1.46 |
+| 3 layers and 24k flakes, falling everywhere | 1.46 |
+| 3 layers and 24k flakes, only under clouds | 1.46 |
+
+- the clouds are most of the cost: about 0.2 ms for one layer, 0.4 ms for three and 0.6 ms for five. Each layer is a quad wider than the map with two fbm lookups per fragment
+- rain and snow add about 0.1 ms at the maximum count, and nothing measurable at the default rain rate
+- falling only under clouds makes no measurable difference. It is there for the look, not as an optimization
+- the frame loop runs unpaced for this. Paced at 60 fps the GPU clocks down between frames and the same scene reads anywhere from 1 to 7 ms
+- the 250 frames are taken in five rounds over the whole list. Timing one setup after another let drift in the background load land on single rows, and two runs disagreed by up to 0.8 ms. In rounds, two runs agree to about 0.02 ms, except the no-weather row, which read 1.07 and 1.21
+
 ## Shared layout
 
 Defined in `src/core/layout.ts` so the three tracks merge cleanly:
@@ -326,6 +434,7 @@ Defined in `src/core/layout.ts` so the three tracks merge cleanly:
 - plant state: `rgba8uint` texture, r = species (0 empty), g = age, b = viability, a = plant seed in the low 4 bits and wilt steps left in the high 4 (0 healthy)
 - `PlantInstance`: 32 bytes, position, species, rotation, size, open, wilt
 - `Wind`: 24-byte uniform with direction, offset, strength and time, bound by the flowers, clouds and rain
+- `Sky`: 32-byte uniform with sky color, fog density and fog start, bound by the terrain and plants and passed to `shade()`, `applyFog()` and `ambientLight()`
 - indirect draw args, instance count filled on the GPU
 
 ## References

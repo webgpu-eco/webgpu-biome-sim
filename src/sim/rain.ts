@@ -35,6 +35,8 @@ export class Rain {
     snow: 0,             // 0 rain, 1 snow
     underClouds: true,   // only falls where there is cloud overhead; off = over the whole map
   };
+  // Draw exactly this many instead of following the rain rate. Set by ?renderbench.
+  dropsOverride?: number;
   private count = 0;
   private fallen = 0;   // distance fallen so far; accumulated so changing speed does not make drops jump
 
@@ -86,6 +88,11 @@ export class Rain {
     });
   }
 
+  // How many are drawn this frame.
+  get drops() {
+    return this.count;
+  }
+
   addGui(gui: GUI) {
     const folder = gui.addFolder('Rain');
     folder.add(this.params, 'snow', 0, 1);
@@ -110,7 +117,7 @@ export class Rain {
   update(dt: number, rainRate: number) {
     const t = this.params.snow;
     const mix = (k: keyof typeof this.rain) => this.rain[k] + (this.snow[k] - this.rain[k]) * t;
-    this.count = Math.round(Math.min(rainRate / RAIN_RATE_MAX, 1) * this.maxDrops * mix('density'));
+    this.count = this.dropsOverride ?? Math.round(Math.min(rainRate / RAIN_RATE_MAX, 1) * this.maxDrops * mix('density'));
     const speed = mix('speed');
     this.fallen += dt * speed;
     device.queue.writeBuffer(this.uniforms, 0, new Float32Array([

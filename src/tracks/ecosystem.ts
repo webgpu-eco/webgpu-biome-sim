@@ -36,6 +36,7 @@ import { Sky } from '../sim/sky';
 import { Stages } from '../editor/stages';
 import { addStagesPanel } from '../editor/stages_panel';
 import { Census } from '../sim/census';
+import { RenderBench, type BenchSetup } from '../sim/render_bench';
 import terrainStubWgsl from '../shaders/terrain_stub.wgsl?raw';
 import speciesWgsl from '../shaders/species.wgsl?raw';
 import ecosystemWgsl from '../shaders/ecosystem.wgsl?raw';
@@ -135,6 +136,7 @@ export class EcosystemTrack implements Track {
       },
     },
   });
+  private bench = RenderBench.fromUrl(() => this.benchSetups());
   private census = new Census(this.height, this.moisture, this.state, this.simParams);
   private panel = new PopulationPanel(MAX_SPECIES);
   private groundReadback = new Readback(4);
@@ -243,6 +245,42 @@ export class EcosystemTrack implements Track {
     this.draw(encoder);
   }
 
+  // ?renderbench: the weather setups the render pass is timed under. Drop counts are
+  // set directly, so they do not depend on the erosion rain rate.
+  private benchSetups(): BenchSetup[] {
+    type Weather = { show?: boolean; layers?: number; cover?: number; snow?: number; under?: boolean; drops?: number };
+    const set = (label: string, w: Weather): BenchSetup => ({
+      label,
+      note: () => `${this.rain.drops} drops`,
+      apply: () => {
+        // Nothing may follow the season while a setup is being timed.
+        for (const input of this.stages.inputs) if (input.mapping) input.set(false);
+        const c = this.clouds.params;
+        const r = this.rain.params;
+        if (w.show !== undefined) c.show = w.show;
+        if (w.layers !== undefined) c.layers = w.layers;
+        if (w.cover !== undefined) c.cover = w.cover;
+        if (w.snow !== undefined) r.snow = w.snow;
+        if (w.under !== undefined) r.underClouds = w.under;
+        if (w.drops !== undefined) this.rain.dropsOverride = w.drops;
+      },
+    });
+    return [
+      set('terrain and plants, no weather', { show: false, snow: 0, drops: 0 }),
+      set('rain 1.2k', { drops: 1200 }),
+      set('rain 5k', { drops: 5000 }),
+      set('rain 20k', { drops: 20000 }),
+      set('snow 24k', { snow: 1, drops: 24000 }),
+      set('clouds, 1 layer', { show: true, layers: 1, cover: 0.4, snow: 0, drops: 0 }),
+      set('clouds, 3 layers', { layers: 3 }),
+      set('clouds, 5 layers', { layers: 5 }),
+      set('3 layers + rain 20k, everywhere', { layers: 3, under: false, drops: 20000 }),
+      set('3 layers + rain 20k, under clouds', { under: true }),
+      set('3 layers + snow 24k, everywhere', { cover: 0.53, snow: 1, under: false, drops: 24000 }),
+      set('3 layers + snow 24k, under clouds', { under: true }),
+    ];
+  }
+
   // Keeps the walking camera at eye height inside the map. The terrain only exists on the GPU,
   // so the height under the camera is read back, one texel at a time.
   private followGround(dt: number) {
@@ -323,6 +361,7 @@ export class EcosystemTrack implements Track {
   private draw(encoder: GPUCommandEncoder) {
     device.queue.writeBuffer(this.drawParams, 0, new Uint32Array([VIEWS.indexOf(this.settings.view)]));
     const pass = encoder.beginRenderPass({
+      timestampWrites: this.bench?.begin(),
       colorAttachments: [
         {
           view: this.targets.color,
@@ -359,5 +398,6 @@ export class EcosystemTrack implements Track {
       this.rain.draw(pass);
     }
     pass.end();
+    this.bench?.end(encoder);
   }
 }
