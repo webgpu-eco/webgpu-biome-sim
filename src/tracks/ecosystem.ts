@@ -33,6 +33,8 @@ import { Rain } from '../sim/rain';
 import { Clouds } from '../sim/clouds';
 import { Wind } from '../sim/wind';
 import { Sky } from '../sim/sky';
+import { Season } from '../sim/season';
+import { Snow } from '../sim/snow';
 import { Stages } from '../editor/stages';
 import { addStagesPanel } from '../editor/stages_panel';
 import { Census } from '../sim/census';
@@ -43,15 +45,16 @@ import compactWgsl from '../shaders/compact.wgsl?raw';
 import terrainWgsl from '../shaders/terrain.wgsl?raw';
 import plantsWgsl from '../shaders/plants.wgsl?raw';
 
-const VIEWS = ['shaded', 'height', 'moisture', 'slope', 'species', 'viability', 'habitat', 'lifecycle'];
+const VIEWS = ['shaded', 'height', 'moisture', 'slope', 'species', 'viability', 'habitat', 'temperature', 'lifecycle'];
 const EYE_HEIGHT = 3.5; // world units; flowers are about 1 tall, so they come up to the waist
 
-// per species: height min/max, moisture min/max, max slope, ramp softness
+// per species: height min/max, moisture min/max, max slope, ramp softness,
+// cold limit (deg C), frost hardiness, thirst, crowding limit
 const SPECIES = [
-  [0.06, 0.4, 0.5, 1.0, 0.45, 0.1],
-  [0.05, 0.4, 0.0, 0.45, 0.5, 0.1],
-  [0.35, 0.7, 0.3, 1.0, 0.6, 0.08],
-  [0.6, 0.9, 0.0, 0.7, 0.7, 0.08],
+  [0.06, 0.4, 0.5, 1.0, 0.45, 0.1, 4, 0, 0.05, 3],
+  [0.05, 0.4, 0.0, 0.45, 0.5, 0.1, 3, 0.8, 0.02, 2],
+  [0.35, 0.7, 0.3, 1.0, 0.6, 0.08, 0, 0.9, 0.04, 3],
+  [0.6, 0.9, 0.0, 0.7, 0.7, 0.08, -4, 0.98, 0.01, 3],
 ];
 
 const B = GPUBufferUsage;
@@ -80,6 +83,8 @@ export class EcosystemTrack implements Track {
     spawnRate: 0.5,
     mortality: 0.04,
     lifespan: 80,
+    dieBack: 0, // degrees added to every cold limit
+    sprout: 2,  // degrees above that before seeds sprout
     play: false,
     stepsPerSecond: 10,
     view: 'shaded',
@@ -100,13 +105,15 @@ export class EcosystemTrack implements Track {
 
   private height = createGridTexture(GRID, TERRAIN_FORMAT, T.TEXTURE_BINDING | T.STORAGE_BINDING | T.COPY_SRC);
   private moisture = createGridTexture(GRID, TERRAIN_FORMAT, T.TEXTURE_BINDING | T.STORAGE_BINDING);
-  private erosion = new ErosionSim(this.height, this.moisture);
+  private season = new Season();
+  private snow = new Snow(this.height, this.season.uniforms);
+  private erosion = new ErosionSim(this.height, this.moisture, this.snow.water);
   private useStub = new URLSearchParams(location.search).get('terrain') === 'stub';
   private state = createGridTexture(GRID, STATE_FORMAT, T.TEXTURE_BINDING | T.COPY_DST);
   private stateNext = createGridTexture(GRID, STATE_FORMAT, T.STORAGE_BINDING | T.COPY_SRC);
 
   private stubParams = createBuffer(B.UNIFORM | B.COPY_DST, 16);
-  private simData = new ArrayBuffer(32 + 32 * MAX_SPECIES);
+  private simData = new ArrayBuffer(32 + 48 * MAX_SPECIES);
   private simParams = createBuffer(B.UNIFORM | B.COPY_DST, this.simData.byteLength);
   private drawParams = createBuffer(B.UNIFORM | B.COPY_DST, 16);
   private instances = createBuffer(B.STORAGE, GRID * GRID * PLANT_INSTANCE_BYTES);
@@ -120,6 +127,7 @@ export class EcosystemTrack implements Track {
   private clouds = new Clouds();
   private rain = new Rain(this.height, this.wind, this.clouds);
   private stages = new Stages({
+    season: this.season,
     sky: this.sky,
     clouds: this.clouds,
     rain: this.rain,
@@ -135,7 +143,7 @@ export class EcosystemTrack implements Track {
       },
     },
   });
-  private census = new Census(this.height, this.moisture, this.state, this.simParams);
+  private census = new Census(this.height, this.moisture, this.state, this.simParams, this.season.uniforms);
   private panel = new PopulationPanel(MAX_SPECIES);
   private groundReadback = new Readback(4);
   private ground = 0;
@@ -145,7 +153,7 @@ export class EcosystemTrack implements Track {
 
   private stubPipeline = computePipeline(terrainStubWgsl);
   private stepPipeline = computePipeline(speciesWgsl + ecosystemWgsl);
-  private compactPipeline = computePipeline(compactWgsl);
+  private compactPipeline = computePipeline(speciesWgsl + compactWgsl);
   private terrainPipeline = renderPipeline(speciesWgsl + terrainWgsl);
   private plantsPipeline = renderPipeline(plantsWgsl); // geometry is from vertex_index
 
@@ -161,6 +169,8 @@ export class EcosystemTrack implements Track {
     this.stateNext.createView(),
     { buffer: this.simParams },
     { buffer: this.census.events },
+    { buffer: this.season.uniforms },
+    this.snow.depth.createView(),
   ]);
   private compactBindGroup = createBindGroup(this.compactPipeline, [
     this.height.createView(),
@@ -169,7 +179,9 @@ export class EcosystemTrack implements Track {
     { buffer: this.drawArgs }, 
     { buffer: this.cullCamera },
     { buffer: this.flowers.buffer },
-    { buffer: this.animParams }
+    { buffer: this.animParams },
+    { buffer: this.simParams },
+    { buffer: this.season.uniforms },
   ]);
   private terrainBindGroup = createBindGroup(this.terrainPipeline, [
     { buffer: camera.uniformBuffer },
@@ -180,6 +192,8 @@ export class EcosystemTrack implements Track {
     { buffer: this.flowers.buffer },
     { buffer: this.simParams },
     { buffer: this.sky.uniforms },
+    { buffer: this.season.uniforms },
+    this.snow.depth.createView(),
   ]);
   private plantsBindGroup = createBindGroup(
     this.plantsPipeline,
@@ -203,6 +217,8 @@ export class EcosystemTrack implements Track {
     gui.add(s, 'spawnRate', 0, 1);
     gui.add(s, 'mortality', 0, 0.3);
     gui.add(s, 'lifespan', 5, 250, 1);
+    gui.add(s, 'dieBack', -5, 10);
+    gui.add(s, 'sprout', 0, 10);
     gui.add(s, 'play');
     gui.add(s, 'stepsPerSecond', 1, 60, 1);
     gui.add(s, 'view', VIEWS);
@@ -212,6 +228,7 @@ export class EcosystemTrack implements Track {
     gui.add(camera, 'walking').name('walk (WASD)');
     gui.add(this.settings, 'freezeCulling');
 
+    this.season.addGui(gui).add(this.snow.params, 'melt', 0, 0.001).name('snow melt');
     this.sky.addGui(gui);
     this.clouds.addGui(gui);
     this.rain.addGui(gui);
@@ -228,15 +245,21 @@ export class EcosystemTrack implements Track {
     if (camera.walking) this.followGround(dt);
     if (this.terrainDirty) this.generateTerrain(encoder);
     if (this.stubDirty) this.writeStub(encoder);
-    if (!this.useStub) this.erosion.frame(encoder);
     // Sources first, then what reads them.
-    this.stages.update(dt);
+    this.season.update(dt);
+    this.stages.update();
+    // the stub has no sim clock
+    const simDt = this.useStub ? 0.1 : this.erosion.stepDt * this.erosion.sim.stepsPerFrame;
+    this.snow.frame(encoder, simDt, this.erosion.sim.rainRate);
+    if (!this.useStub) this.erosion.frame(encoder);
     this.wind.update(dt);
     this.sky.update();
     this.rain.update(dt, this.erosion.sim.rainRate);
     this.clouds.update(dt, this.wind);
     const reseeded = this.stateDirty;
-    if (reseeded || this.takeStep(dt)) this.step(encoder);
+    const stepping = reseeded || this.takeStep(dt);
+    this.writeSim(stepping);
+    if (stepping) this.step(encoder);
     this.census.frame(encoder, reseeded);
     this.panel.update(dt, this.census.species, this.flowers.species.map((f) => f.petalColor));
     this.compact(encoder);
@@ -282,6 +305,7 @@ export class EcosystemTrack implements Track {
     }
     this.terrainDirty = false;
     this.stateDirty = true;
+    this.snow.clear = true;
   }
 
   private takeStep(dt: number) {
@@ -292,14 +316,19 @@ export class EcosystemTrack implements Track {
     return true;
   }
 
-  private step(encoder: GPUCommandEncoder) {
+  // every frame: the census, views and plant list read it too
+  private writeSim(stepping: boolean) {
     const s = this.settings;
     const u32 = new Uint32Array(this.simData);
     const f32 = new Float32Array(this.simData);
-    u32.set([this.stateDirty ? 0 : 1, ++this.stepIndex, s.speciesCount, s.lifespan]);
-    f32.set([s.mortality, s.spawnRate], 4);
-    SPECIES.forEach((row, i) => f32.set(row, 8 + i * 8));
+    if (stepping) this.stepIndex++;
+    u32.set([this.stateDirty ? 0 : 1, this.stepIndex, s.speciesCount, s.lifespan]);
+    f32.set([s.mortality, s.spawnRate, s.dieBack, s.sprout], 4);
+    SPECIES.forEach((row, i) => f32.set(row, 8 + i * 12));
     device.queue.writeBuffer(this.simParams, 0, this.simData);
+  }
+
+  private step(encoder: GPUCommandEncoder) {
     dispatchGrid(encoder, this.stepPipeline, this.stepBindGroup, GRID);
     encoder.copyTextureToTexture({ texture: this.stateNext }, { texture: this.state }, [GRID, GRID]);
     this.stateDirty = false;

@@ -31,6 +31,9 @@ struct SimParams {
 @group(0) @binding(5) var velocityOut: texture_storage_2d<rg32float, write>;
 @group(0) @binding(6) var velocityIn: texture_2d<f32>;
 
+// per cell: rain held back as snow, or melt added (sim/snow.ts)
+@group(0) @binding(7) var snowWater: texture_2d<f32>;
+
 @compute @workgroup_size(8, 8)
 fn rain(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(stateIn);
@@ -38,7 +41,7 @@ fn rain(@builtin(global_invocation_id) id: vec3u) {
 
 
   var cell = textureLoad(stateIn, id.xy, 0);
-  cell.g += sim.rainRate * sim.dt;
+  cell.g = max(cell.g + (sim.rainRate + textureLoad(snowWater, id.xy, 0).r) * sim.dt, 0.0);
   textureStore(stateOut, id.xy, cell);
 }
 

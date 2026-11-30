@@ -8,7 +8,7 @@ import censusWgsl from '../shaders/census.wgsl?raw';
 // Cells per side that one census thread sums, a power of two up to 64. &tile=N overrides it
 // for a bench run. Measured: 1 to 4 tie, from 8 up the pass slows down with every doubling.
 const TILE = Number(new URLSearchParams(location.search).get('tile') ?? 2);
-const CENSUS_FIELDS = 4; // Census in census.wgsl
+const CENSUS_FIELDS = 5; // Census in census.wgsl
 const CENSUS_BYTES = MAX_SPECIES * CENSUS_FIELDS * 4;
 const EVENTS_BYTES = MAX_SPECIES * EVENT_KINDS * 4;
 
@@ -18,19 +18,21 @@ export interface SpeciesCount {
   alive: number;
   wilting: number;
   viability: number; // mean over living plants, 0..1
-  habitat: number;   // share of the map the species could live on, weighted by viability
+  habitat: number;   // share of the map where its seeds could sprout now
+  asleep: number;    // died back for the cold
   events: number[];  // since the last reseed: seeded, sprouted, died of stress, crowding, old age
 }
 
 function parse(data: Uint32Array): SpeciesCount[] {
   return Array.from({ length: MAX_SPECIES }, (_, i) => {
-    const [alive, wilting, viability, suitability] = data.subarray(i * CENSUS_FIELDS);
+    const [alive, wilting, viability, suitability, asleep] = data.subarray(i * CENSUS_FIELDS);
     const events = MAX_SPECIES * CENSUS_FIELDS + i * EVENT_KINDS;
     return {
       alive,
       wilting,
       viability: alive ? viability / 255 / alive : 0,
       habitat: suitability / 255 / (GRID * GRID),
+      asleep,
       events: Array.from(data.subarray(events, events + EVENT_KINDS)),
     };
   });
@@ -56,13 +58,14 @@ export class Census {
   });
   private bindGroup: GPUBindGroup;
 
-  constructor(height: GPUTexture, moisture: GPUTexture, state: GPUTexture, simParams: GPUBuffer) {
+  constructor(height: GPUTexture, moisture: GPUTexture, state: GPUTexture, simParams: GPUBuffer, climate: GPUBuffer) {
     this.bindGroup = createBindGroup(this.pipeline, [
       height.createView(),
       moisture.createView(),
       state.createView(),
       { buffer: simParams },
       { buffer: this.counts },
+      { buffer: climate },
     ]);
   }
 

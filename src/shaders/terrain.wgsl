@@ -20,6 +20,8 @@ struct VSOut {
 @group(0) @binding(5) var<storage, read> flowers: array<FlowerParams, MAX_SPECIES>;
 @group(0) @binding(6) var<uniform> sim: Sim;
 @group(0) @binding(7) var<uniform> sky: Sky;
+@group(0) @binding(8) var<uniform> climate: Climate;
+@group(0) @binding(9) var snowTex: texture_2d<f32>;
 
 // debug flower species
 fn speciesColor(id: u32) -> vec3f {
@@ -39,18 +41,17 @@ fn vs(@builtin(vertex_index) i: u32) -> VSOut {
   return out;
 }
 
-fn biomeColor(h: f32, m: f32, slope: f32, world: vec3f) -> vec3f {
+fn biomeColor(h: f32, m: f32, slope: f32, world: vec3f, snowDepth: f32) -> vec3f {
   let sand = vec3f(0.78, 0.72, 0.52);
-  let grass = vec3f(0.26, 0.5, 0.17);
-  let dryGrass = vec3f(0.64, 0.6, 0.3);
   let rock = vec3f(0.44, 0.42, 0.4);
   let snow = vec3f(0.93, 0.94, 0.96);
   let patchiness = 0.85 + 0.3 * valueNoise(world.xz * 0.35);
-  var c = mix(dryGrass, grass, m) * patchiness;
+  var c = mix(climate.dryGrass, climate.grass, m) * patchiness;
   c = mix(sand, c, smoothstep(0.03, 0.12, h));
   c = mix(c, rock, smoothstep(0.5, 0.75, slope));
-  c = mix(c, snow, smoothstep(0.72, 0.85, h) * (1.0 - smoothstep(0.55, 0.85, slope)));
-  return c;
+  // ragged edge on thin snow
+  let cover = smoothstep(0.0005, 0.004, snowDepth * (0.6 + 0.8 * valueNoise(world.xz * 1.7)));
+  return mix(c, snow, cover);
 }
 
 fn waterColor(world: vec3f) -> vec3f {
@@ -75,7 +76,8 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     if (surface <= WATER_LEVEL) {
       return vec4f(gamma(waterColor(in.world)), 1.0);
     }
-    return vec4f(gamma(shade(biomeColor(surface, m, slope, in.world), n, in.world, cam.pos, sky)), 1.0);
+    let albedo = biomeColor(surface, m, slope, in.world, sampleHeight(snowTex, in.uv));
+    return vec4f(gamma(shade(albedo * climate.light, n, in.world, cam.pos, sky)), 1.0);
   }
 
   var color: vec3f;
@@ -99,8 +101,14 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     }
     case 6u: {
       // where each species could live, occupied or not
-      let best = bestSpecies(h, slope, m);
+      let best = bestSpecies(h, slope, m, temperature(climate.airTemp, h, n));
       color = speciesColor(best.id + 1u) * best.viability;
+    }
+    case 7u: {
+      // blue below freezing, white at zero, red above
+      let t = temperature(climate.airTemp, h, n);
+      let cold = mix(vec3f(0.15, 0.35, 0.9), vec3f(1.0), smoothstep(-15.0, 0.0, t));
+      color = mix(cold, vec3f(0.9, 0.25, 0.15), smoothstep(0.0, 20.0, t));
     }
     default: {
       // young to old, brown while wilting

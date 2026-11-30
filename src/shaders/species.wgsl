@@ -7,6 +7,10 @@ struct Species {
   moisture: vec2f,
   slopeMax: f32,
   softness: f32,
+  cold: f32,   // deg C, coldest it grows at
+  hardy: f32,  // 0..1, frost survival
+  thirst: f32, // moisture taken from each neighbour cell
+  crowd: f32,  // neighbours it tolerates
   _pad: vec2f,
 }
 
@@ -17,7 +21,8 @@ struct Sim {
   lifespan: u32,
   mortality: f32,
   spawnRate: f32,
-  _pad: vec2f,
+  dieBack: f32, // degrees added to every cold limit
+  sprout: f32,  // degrees above that before seeds sprout
   species: array<Species, MAX_SPECIES>,
 }
 
@@ -32,16 +37,27 @@ fn plateau(x: f32, range: vec2f, soft: f32) -> f32 {
 
 fn viability(id: u32, h: f32, slope: f32, m: f32) -> f32 {
   let s = sim.species[id];
-  let climate = min(plateau(h, s.height, s.softness), plateau(m, s.moisture, s.softness));
+  let niche = min(plateau(h, s.height, s.softness), plateau(m, s.moisture, s.softness));
   let flatEnough = 1.0 - smoothstep(s.slopeMax * 0.6, s.slopeMax, slope);
   let dryLand = smoothstep(WATER_LEVEL, WATER_LEVEL + 0.03, h);
-  return min(climate, min(flatEnough, dryLand));
+  return min(niche, min(flatEnough, dryLand));
 }
 
-fn bestSpecies(h: f32, slope: f32, m: f32) -> Pick {
+// too cold to grow at t degrees
+fn asleep(id: u32, t: f32) -> bool {
+  return t < sim.species[id].cold + sim.dieBack;
+}
+
+// 0..1, how ready a seed is to sprout at t degrees
+fn warmth(id: u32, t: f32) -> f32 {
+  return smoothstep(0.0, 3.0, t - sim.species[id].cold - sim.dieBack - sim.sprout);
+}
+
+// best species for a seed at t degrees
+fn bestSpecies(h: f32, slope: f32, m: f32, t: f32) -> Pick {
   var best = Pick(0u, 0.0);
   for (var id = 0u; id < sim.speciesCount; id++) {
-    let v = viability(id, h, slope, m);
+    let v = min(viability(id, h, slope, m), warmth(id, t));
     if (v > best.viability) {
       best = Pick(id, v);
     }

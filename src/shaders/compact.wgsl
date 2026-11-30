@@ -1,5 +1,5 @@
 // Packs every occupied cell into the PlantInstance list. The indirect draw's instanceCount
-// doubles as the atomic counter.
+// doubles as the atomic counter. Needs species.wgsl.
 
 struct DrawArgs {
   vertexCount: u32,
@@ -15,6 +15,8 @@ struct DrawArgs {
 @group(0) @binding(4) var<uniform> cam: Camera;
 @group(0) @binding(5) var<storage, read> flowers: array<FlowerParams, MAX_SPECIES>;
 @group(0) @binding(6) var<uniform> anim: Anim;
+@group(0) @binding(7) var<uniform> sim: Sim;
+@group(0) @binding(8) var<uniform> climate: Climate;
 
 // stepPhase: fraction of the way to the next ecosystem step (0..1), so growth and wilting
 // move every frame instead of jumping once per step
@@ -87,6 +89,12 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let w = f32(lc.wiltSteps);
     wilt = clamp((w - f32(left) + anim.stepPhase) / w, 0.0, 1.0);
   }
+
+  // wilts near the cold limit, hidden while asleep
+  let c = vec2i(gid.xy);
+  let t = temperature(climate.airTemp, loadHeight(heightTex, c), gradientNormal(heightGradient(heightTex, c)));
+  let up = smoothstep(0.0, 2.0, t - sim.species[cell.r - 1u].cold - sim.dieBack);
+  wilt = max(wilt, 1.0 - up);
 
   let viability = f32(cell.b) / 255.0;
 
