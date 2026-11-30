@@ -360,19 +360,6 @@ Turning the rain off for 20 seconds only removed 3% of the pink flowers. Soil mo
 | Old rules, new numbers switched off | same census as before, to the plant |
 | Erosion with nothing frozen | same totals as before |
 
-## Shared layout
-
-Defined in `src/core/layout.ts` so the three tracks merge cleanly:
-
-- grid 512 x 512 cells over a 100-unit world
-- height and moisture: `r32float` textures, values in [0, 1]
-- plant state: `rgba8uint` texture, r = species (0 empty), g = age, b = viability, a = plant seed in the low 4 bits and wilt steps left in the high 4 (0 healthy)
-- `PlantInstance`: 32 bytes, position, species, rotation, size, open, wilt
-- `Wind`: 24-byte uniform with direction, offset, strength and time, bound by the flowers, clouds and rain
-- `Climate`: 48 bytes, the season's air temperature, ground colours and light tint
-- snow: `r32float` texture, stored as the water it holds
-- indirect draw args, instance count filled on the GPU
-
 ### Lilian: Improved Shading, Stylized Lighting, Terrain Features
 
 #### Seasonal sun elevations
@@ -416,6 +403,18 @@ The darkened terrain was originally colored where moisture is high.  However, be
 
 <img width="698" height="353" alt="Screenshot 2026-11-30 125317" src="https://github.com/user-attachments/assets/37a9493b-a145-407e-9bd1-c00481db990e" />
 
+## Shared layout
+
+Defined in `src/core/layout.ts` so the three tracks merge cleanly:
+
+- grid 512 x 512 cells over a 100-unit world
+- height and moisture: `r32float` textures, values in [0, 1]
+- plant state: `rgba8uint` texture, r = species (0 empty), g = age, b = viability, a = plant seed in the low 4 bits and wilt steps left in the high 4 (0 healthy)
+- `PlantInstance`: 32 bytes, position, species, rotation, size, open, wilt
+- `Wind`: 24-byte uniform with direction, offset, strength and time, bound by the flowers, clouds and rain
+- `Climate`: 48 bytes, the season's air temperature, ground colours and light tint
+- snow: `r32float` texture, stored as the water it holds
+- indirect draw args, instance count filled on the GPU
 
 ## References
 
