@@ -25,6 +25,8 @@ struct VSOut {
 @group(0) @binding(10) var toneTex: texture_2d_array<f32>;
 @group(0) @binding(11) var toneSamp: sampler;
 @group(0) @binding(12) var<uniform> toon: Toon;
+// r sun visibility, g ambient occlusion, b curvature (from features)
+@group(0) @binding(13) var featureTex: texture_2d<f32>;
 
 // debug flower species
 fn speciesColor(id: u32) -> vec3f {
@@ -73,6 +75,10 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   let cell = textureLoad(stateTex, p, 0);
   let n = normalize(in.normal);
 
+  let feat = textureSampleLevel(featureTex, toneSamp, in.uv, 0.0);
+  let sunVis = feat.r;
+  let ao = feat.g;
+
   if (draw.view == 0u) {
     // the surface's own height, so the waterline cuts across cells instead of following their edges
     let surface = in.world.y / HEIGHT_SCALE;
@@ -84,14 +90,16 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     if (toon.enabled != 0u) {
       // X-Toon shader: half-Lambert picks the band, distance picks the tone detail
       // tone texture carries season light color, so climate.light is NOT applied on top
-      let x = 0.5 * dot(n, climate.sunDir) + 0.5;
+      let x = (0.5 * dot(n, climate.sunDir) + 0.5) * sunVis * mix(0.7, 1.0, ao);
       let d = detailDepth(distance(in.world, cam.pos), toon);
       let lit = albedo * xtoon(toneTex, toneSamp, x, d, toon);
 
       return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
     }
 
-    return vec4f(gamma(shade(albedo * climate.light, n, in.world, cam.pos, sky, climate.sunDir)), 1.0);
+    let diffuse = max(dot(n, climate.sunDir), 0.0) * SUN_COLOR * sunVis;
+    let lit = albedo * climate.light * (diffuse + ambientLight(n, sky) * ao);
+    return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
   }
 
   var color: vec3f;
@@ -124,7 +132,20 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       let cold = mix(vec3f(0.15, 0.35, 0.9), vec3f(1.0), smoothstep(-15.0, 0.0, t));
       color = mix(cold, vec3f(0.9, 0.25, 0.15), smoothstep(0.0, 20.0, t));
     }
-    default: {
+    case 9u: {
+      // sun visibility: black in cast shadow
+      color = vec3f(sunVis);
+    }
+    case 10u: {
+      // ambient occlusion
+      color = vec3f(ao);
+    }
+    case 11u: {
+      // curvature: ridges red, valleys blue
+      let k = tanh(feat.b * 0.05);
+      color = mix(vec3f(0.5), select(vec3f(0.9, 0.3, 0.2), vec3f(0.2, 0.4, 0.9), k > 0.0), abs(k));
+    }
+    default: { // basically case 8
       // young to old, brown while wilting
       let lc = lifecycle(vec2u(p), plantSeed(cell.a), sim.lifespan);
       let left = wiltLeft(cell.a);
@@ -134,6 +155,11 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       color = select(vec3f(0.08), stage, cell.r != 0u);
     }
   }
+
+  if (draw.view >= 9u) {
+    return vec4f(gamma(color), 1.0); // feature maps show the raw values
+  }
+  
   let light = 0.55 + 0.45 * max(dot(n, climate.sunDir), 0.0);
   return vec4f(gamma(color * light), 1.0);
 }

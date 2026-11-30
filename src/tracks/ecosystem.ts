@@ -36,6 +36,7 @@ import { Sky } from '../sim/sky';
 import { Season } from '../sim/season';
 import { Look } from '../sim/look';
 import { Snow } from '../sim/snow';
+import { Features } from '../sim/features';
 import { Stages, SEASONS } from '../editor/stages';
 import { addStagesPanel } from '../editor/stages_panel';
 import { Census } from '../sim/census';
@@ -46,7 +47,9 @@ import compactWgsl from '../shaders/compact.wgsl?raw';
 import terrainWgsl from '../shaders/terrain.wgsl?raw';
 import plantsWgsl from '../shaders/plants.wgsl?raw';
 
-const VIEWS = ['shaded', 'height', 'moisture', 'slope', 'species', 'viability', 'habitat', 'temperature', 'lifecycle'];
+const VIEWS = ['shaded', 'height', 'moisture', 'slope', 'species', 'viability', 'habitat', 'temperature', 'lifecycle',
+  'sun', 'occlusion', 'curvature'
+];
 const EYE_HEIGHT = 3.5; // world units; flowers are about 1 tall, so they come up to the waist
 
 // per species: height min/max, moisture min/max, max slope, ramp softness,
@@ -111,6 +114,8 @@ export class EcosystemTrack implements Track {
   private look = new Look(this.season);
   private snow = new Snow(this.height, this.season.uniforms);
   private erosion = new ErosionSim(this.height, this.moisture, this.snow.water);
+  // shadows, occlusion, curvature from the heightfield, for terrain shading
+  private features = new Features(this.height, this.season.uniforms);
   private useStub = new URLSearchParams(location.search).get('terrain') === 'stub';
   private state = createGridTexture(GRID, STATE_FORMAT, T.TEXTURE_BINDING | T.COPY_DST);
   private stateNext = createGridTexture(GRID, STATE_FORMAT, T.STORAGE_BINDING | T.COPY_SRC);
@@ -200,6 +205,7 @@ export class EcosystemTrack implements Track {
     this.look.view,
     this.look.sampler,
     { buffer: this.look.uniforms },
+    this.features.view,
   ]);
   private plantsBindGroup = createBindGroup(
     this.plantsPipeline,
@@ -238,6 +244,7 @@ export class EcosystemTrack implements Track {
     this.season.addGui(gui).add(this.snow.params, 'melt', 0, 0.001).name('snow melt');
     this.sky.addGui(gui);
     this.look.addGui(gui, [...SEASONS]);
+    this.features.addGui(gui);
     this.clouds.addGui(gui);
     this.rain.addGui(gui);
     this.wind.addGui(gui);
@@ -261,6 +268,7 @@ export class EcosystemTrack implements Track {
     const simDt = this.useStub ? 0.1 : this.erosion.stepDt * this.erosion.sim.stepsPerFrame;
     this.snow.frame(encoder, simDt, this.erosion.sim.rainRate);
     if (!this.useStub) this.erosion.frame(encoder);
+    this.features.frame(encoder); // after height and sun updated
     this.wind.update(dt);
     this.sky.update();
     this.rain.update(dt, this.erosion.sim.rainRate);
