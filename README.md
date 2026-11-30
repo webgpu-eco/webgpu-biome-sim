@@ -298,6 +298,8 @@ Planned: a season clock with manual selection, auto cycle and adjustable lengths
 
 ![The four seasons, walking and from above](media/ecosystem/eco_m3_seasons.jpg)
 
+![A year from one spot on the ground and from above](media/ecosystem/eco_m3_seasons.gif)
+
 #### Seasons and temperature
 
 The Season card picks a season or runs the whole year, with a length for each season. Each season sets an air temperature and ground colours. Every cell gets its own temperature from that. Higher ground is colder and slopes facing the sun are warmer, following Cordonnier et al. 2018. The temperature is not stored anywhere. Each GPU pass works it out for its own cell.
@@ -314,16 +316,18 @@ Snow is one more compute pass. When a cell is freezing, the rain that would have
 
 #### Plants through the year
 
-Each species has a cold limit, a frost hardiness, a thirst and a crowding limit.
+Each species has a cold limit, a chance of surviving frost, a thirst and a crowding limit.
 
-| Species | Cold limit | Hardy | Thirst | Crowd |
+| Species | Cold limit | Frost survival | Thirst | Crowd |
 | --- | --- | --- | --- | --- |
 | 1 pink | 4 | 0 | 0.05 | 3 |
 | 2 yellow | 3 | 0.8 | 0.02 | 2 |
 | 3 purple | 0 | 0.9 | 0.04 | 3 |
 | 4 white | -4 | 0.98 | 0.01 | 3 |
 
-Below its cold limit a plant dies back and sleeps until it is warm again. Hardy species mostly wake up in the same spot. Tender ones are killed by frost and come back from seed, and seeds wait for warm ground with no snow on it. A plant only has 4 bytes on the GPU and they were all used, so whether it is asleep is not stored. It is worked out from the temperature each time. Neighbours also take water from each other, so thirsty species thin out on dry ground.
+Below its cold limit a plant dies back and sleeps until it is warm again. Tough species mostly wake up in the same spot. Delicate ones are killed by frost and come back from seed, and seeds wait for warm ground with no snow on it. A plant only has 4 bytes on the GPU and they were all used, so whether it is asleep is not stored. It is worked out from the temperature each time.
+
+Plants also compete with the 8 cells around them. Thirst is how much soil moisture a plant takes from each of those cells, where 0 is dry and 1 is soaked. Eight pink neighbours take 0.4, which can leave wet ground too dry for another pink flower. Crowd is how many of those 8 cells can be taken before a plant is crowded. A crowded plant has a one in four chance of dying each step, and seeds only land where there is still room. Plants that are asleep take no water and no room.
 
 #### Fix: rain did not matter to the plants
 
