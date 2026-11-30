@@ -34,8 +34,9 @@ import { Clouds } from '../sim/clouds';
 import { Wind } from '../sim/wind';
 import { Sky } from '../sim/sky';
 import { Season } from '../sim/season';
+import { Look } from '../sim/look';
 import { Snow } from '../sim/snow';
-import { Stages } from '../editor/stages';
+import { Stages, SEASONS } from '../editor/stages';
 import { addStagesPanel } from '../editor/stages_panel';
 import { Census } from '../sim/census';
 import terrainStubWgsl from '../shaders/terrain_stub.wgsl?raw';
@@ -106,6 +107,8 @@ export class EcosystemTrack implements Track {
   private height = createGridTexture(GRID, TERRAIN_FORMAT, T.TEXTURE_BINDING | T.STORAGE_BINDING | T.COPY_SRC);
   private moisture = createGridTexture(GRID, TERRAIN_FORMAT, T.TEXTURE_BINDING | T.STORAGE_BINDING);
   private season = new Season();
+  // x toon tone textures for stylized shading
+  private look = new Look(this.season);
   private snow = new Snow(this.height, this.season.uniforms);
   private erosion = new ErosionSim(this.height, this.moisture, this.snow.water);
   private useStub = new URLSearchParams(location.search).get('terrain') === 'stub';
@@ -194,6 +197,9 @@ export class EcosystemTrack implements Track {
     { buffer: this.sky.uniforms },
     { buffer: this.season.uniforms },
     this.snow.depth.createView(),
+    this.look.view,
+    this.look.sampler,
+    { buffer: this.look.uniforms },
   ]);
   private plantsBindGroup = createBindGroup(
     this.plantsPipeline,
@@ -203,6 +209,7 @@ export class EcosystemTrack implements Track {
       { buffer: this.flowers.buffer },
       { buffer: this.wind.uniforms },
       { buffer: this.sky.uniforms },
+      { buffer: this.season.uniforms }
     ]
   );
 
@@ -230,6 +237,7 @@ export class EcosystemTrack implements Track {
 
     this.season.addGui(gui).add(this.snow.params, 'melt', 0, 0.001).name('snow melt');
     this.sky.addGui(gui);
+    this.look.addGui(gui, [...SEASONS]);
     this.clouds.addGui(gui);
     this.rain.addGui(gui);
     this.wind.addGui(gui);
@@ -247,6 +255,7 @@ export class EcosystemTrack implements Track {
     if (this.stubDirty) this.writeStub(encoder);
     // Sources first, then what reads them.
     this.season.update(dt);
+    this.look.update(); // writes the toon uniform after reading season.blend
     this.stages.update();
     // the stub has no sim clock
     const simDt = this.useStub ? 0.1 : this.erosion.stepDt * this.erosion.sim.stepsPerFrame;

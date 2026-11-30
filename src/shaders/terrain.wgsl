@@ -22,6 +22,9 @@ struct VSOut {
 @group(0) @binding(7) var<uniform> sky: Sky;
 @group(0) @binding(8) var<uniform> climate: Climate;
 @group(0) @binding(9) var snowTex: texture_2d<f32>;
+@group(0) @binding(10) var toneTex: texture_2d_array<f32>;
+@group(0) @binding(11) var toneSamp: sampler;
+@group(0) @binding(12) var<uniform> toon: Toon;
 
 // debug flower species
 fn speciesColor(id: u32) -> vec3f {
@@ -58,7 +61,7 @@ fn waterColor(world: vec3f) -> vec3f {
   let view = normalize(cam.pos - world);
   let glint = pow(max(dot(reflect(-SUN_DIR, vec3f(0.0, 1.0, 0.0)), view), 0.0), 80.0);
   let water = mix(vec3f(0.08, 0.3, 0.45), sky.color * 0.8, 0.35) + glint * 0.6;
-  return shade(water, vec3f(0.0, 1.0, 0.0), world, cam.pos, sky);
+  return shade(water, vec3f(0.0, 1.0, 0.0), world, cam.pos, sky, climate.sunDir);
 }
 
 @fragment
@@ -77,7 +80,18 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       return vec4f(gamma(waterColor(in.world)), 1.0);
     }
     let albedo = biomeColor(surface, m, slope, in.world, sampleHeight(snowTex, in.uv));
-    return vec4f(gamma(shade(albedo * climate.light, n, in.world, cam.pos, sky)), 1.0);
+
+    if (toon.enabled != 0u) {
+      // X-Toon shader: half-Lambert picks the band, distance picks the tone detail
+      // tone texture carries season light color, so climate.light is NOT applied on top
+      let x = 0.5 * dot(n, climate.sunDir) + 0.5;
+      let d = detailDepth(distance(in.world, cam.pos), toon);
+      let lit = albedo * xtoon(toneTex, toneSamp, x, d, toon);
+
+      return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
+    }
+
+    return vec4f(gamma(shade(albedo * climate.light, n, in.world, cam.pos, sky, climate.sunDir)), 1.0);
   }
 
   var color: vec3f;
@@ -101,12 +115,12 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     }
     case 6u: {
       // where each species could live, occupied or not
-      let best = bestSpecies(h, slope, m, temperature(climate.airTemp, h, n));
+      let best = bestSpecies(h, slope, m, temperature(climate.airTemp, h, n, climate.sunDir));
       color = speciesColor(best.id + 1u) * best.viability;
     }
     case 7u: {
       // blue below freezing, white at zero, red above
-      let t = temperature(climate.airTemp, h, n);
+      let t = temperature(climate.airTemp, h, n, climate.sunDir);
       let cold = mix(vec3f(0.15, 0.35, 0.9), vec3f(1.0), smoothstep(-15.0, 0.0, t));
       color = mix(cold, vec3f(0.9, 0.25, 0.15), smoothstep(0.0, 20.0, t));
     }
@@ -120,6 +134,6 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       color = select(vec3f(0.08), stage, cell.r != 0u);
     }
   }
-  let light = 0.55 + 0.45 * max(dot(n, SUN_DIR), 0.0);
+  let light = 0.55 + 0.45 * max(dot(n, climate.sunDir), 0.0);
   return vec4f(gamma(color * light), 1.0);
 }

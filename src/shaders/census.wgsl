@@ -32,7 +32,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let m = textureLoad(moistureTex, p, 0).r;
     let g = heightGradient(heightTex, p);
     let slope = gradientSlope(g);
-    let t = temperature(climate.airTemp, h, gradientNormal(g));
+    let t = temperature(climate.airTemp, h, gradientNormal(g), climate.sunDir);
     let cell = textureLoad(stateTex, p, 0);
 
     for (var id = 0u; id < sim.speciesCount; id++) {

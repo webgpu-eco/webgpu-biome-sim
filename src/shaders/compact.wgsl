@@ -92,7 +92,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 
   // wilts near the cold limit, hidden while asleep
   let c = vec2i(gid.xy);
-  let t = temperature(climate.airTemp, loadHeight(heightTex, c), gradientNormal(heightGradient(heightTex, c)));
+  let t = temperature(climate.airTemp, loadHeight(heightTex, c), gradientNormal(heightGradient(heightTex, c)), climate.sunDir);
   let up = smoothstep(0.0, 2.0, t - sim.species[cell.r - 1u].cold - sim.dieBack);
   wilt = max(wilt, 1.0 - up);
 
