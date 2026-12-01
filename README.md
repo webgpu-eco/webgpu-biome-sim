@@ -375,29 +375,31 @@ The Season card holds the season clock's own controls, and every Season input ab
 
 #### Performance
 
-GPU time of the main render pass (terrain, plants, clouds, rain), from timestamp queries. Median of 250 frames per setup at 2290 x 1118 with 4x MSAA on an RTX 3090 Ti. `?renderbench=250` reruns it and prints this table to the console (`src/sim/render_bench.ts`).
+GPU time of the main render pass (terrain, plants, clouds, rain), from timestamp queries, with the season and snow passes merged in. 250 frames per setup at 2290 x 1118 with 4x MSAA on an RTX 3090 Ti; each number is the median of three runs. `?renderbench=250` reruns it and prints this table to the console (`src/sim/render_bench.ts`).
 
 | setup | ms |
 | --- | --- |
-| terrain and plants, no weather | 1.07 |
-| rain, 1.2k drops (the default rain rate) | 1.07 |
-| rain, 5k drops | 1.18 |
-| rain, 20k drops | 1.18 |
-| snow, 24k flakes | 1.19 |
-| clouds, 1 layer | 1.26 |
-| clouds, 3 layers (the default) | 1.45 |
-| clouds, 5 layers | 1.71 |
-| 3 layers and 20k drops, falling everywhere | 1.48 |
-| 3 layers and 20k drops, only under clouds | 1.46 |
-| 3 layers and 24k flakes, falling everywhere | 1.46 |
-| 3 layers and 24k flakes, only under clouds | 1.46 |
+| terrain and plants, no weather | 1.44 |
+| rain, 1.2k drops (the default rain rate) | 1.54 |
+| rain, 5k drops | 1.69 |
+| rain, 20k drops | 1.70 |
+| snow, 24k flakes | 1.68 |
+| clouds, 1 layer | 1.85 |
+| clouds, 3 layers (the default) | 2.03 |
+| clouds, 5 layers | 2.09 |
+| 3 layers and 20k drops, falling everywhere | 1.78 |
+| 3 layers and 20k drops, only under clouds | 1.85 |
+| 3 layers and 24k flakes, falling everywhere | 2.13 |
+| 3 layers and 24k flakes, only under clouds | 1.92 |
 
-- the clouds are most of the cost: about 0.2 ms for one layer, 0.4 ms for three and 0.6 ms for five. Each layer is a quad wider than the map with two fbm lookups per fragment
-- rain and snow add about 0.1 ms at the maximum count, and nothing measurable at the default rain rate
+- the clouds are most of the cost: about 0.4 ms for one layer and 0.6 ms for three or five. Each layer is a quad wider than the map with two fbm lookups per fragment
+- rain and snow add about 0.1 ms at the default rain rate and 0.25 ms at the maximum count
 - falling only under clouds makes no measurable difference. It is there for the look, not as an optimization
+- the three runs differ by up to 0.35 ms on a row, so anything smaller is not resolved. That is why three layers with rain reads lower than three layers alone
+- the season and snow merge did not change this pass measurably: the build from before it, timed in the same session, read 2.03 ms for three cloud layers against 2.03 here
+- absolute times move between sessions. A day earlier this machine read about 0.4 ms lower on every row (1.07 ms with no weather), so compare rows within one run
 - the frame loop runs unpaced for this. Paced at 60 fps the GPU clocks down between frames and the same scene reads anywhere from 1 to 7 ms
-- the 250 frames are taken in five rounds over the whole list. Timing one setup after another let drift in the background load land on single rows, and two runs disagreed by up to 0.8 ms. In rounds, two runs agree to about 0.02 ms, except the no-weather row, which read 1.07 and 1.21
-- these were taken before the season and snow passes were merged in, so the absolute times belong to that build
+- the 250 frames are taken in five rounds over the whole list, so drift in the background load is spread over every setup instead of landing on a few
 
 ### Ximing: seasons, snow, dormancy, competition
 
