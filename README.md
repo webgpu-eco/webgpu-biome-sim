@@ -12,9 +12,9 @@ CIS 5650 final project, Fall 2026. Anna Dai, Lilian Xiao, Ximing Luo.
      16:9, captured at 960 x 540, GUI and stats hidden, 6 to 8 s, 15 fps, looping, under 3 MB each -->
 | Erosion | Weather | Snow |
 | --- | --- | --- |
-| <img src="media/erosion/eco_m2.gif" width="270"> | <img src="media/weather/weather_m3_year.gif" width="270"> | <img src="media/ecosystem/eco_m3_melt.gif" width="270"> |
+| <img src="media/erosion/erosion_m2_rain_clouds.gif" width="270"> | <img src="media/weather/weather_m3_year.gif" width="270"> | <img src="media/snow/snow_m3_melt.gif" width="270"> |
 | **Ecosystem** | **Flowers** | **Seasons** |
-| <img src="media/ecosystem/eco_m3_drought.gif" width="270"> | <img src="media/flowers/flowers_m3_xtoon.gif" width="270"> | <img src="media/ecosystem/eco_m3_seasons.gif" width="270"> |
+| <img src="media/ecosystem/eco_m3_drought.gif" width="270"> | <img src="media/flowers/flowers_m3_xtoon.gif" width="270"> | <img src="media/season/season_m3_year.gif" width="270"> |
 
 Rain and snowmelt carve the terrain, the season sets the sky and weather, an ecosystem simulation decides which flower lives on each cell, and every flower is generated procedurally at draw time. Built with WebGPU, TypeScript and WGSL, with no 3D assets.
 
@@ -45,7 +45,7 @@ Open `http://localhost:5173/`. Needs a browser with WebGPU (Chrome 113+).
 
 ## Pipeline Overview
 
-<img src="media/weather/editor_m3_flow.png" width="200" align="right">
+<img src="media/pipeline/editor_m3_flow.png" width="200" align="right">
 
 The scene is five stages, each feeding the next, with a snow pass between Weather and Erosion:
 
@@ -62,13 +62,13 @@ The Stages panel (right) draws this graph with a link for each input. A linked i
 
 | cloud cover follows the season | that link cut |
 | --- | --- |
-| <img src="media/weather/editor_m3_connected.png" width="300"> | <img src="media/weather/editor_m3_link_cut.png" width="300"> |
+| <img src="media/pipeline/editor_m3_connected.png" width="300"> | <img src="media/pipeline/editor_m3_link_cut.png" width="300"> |
 
 ### Season
 
 A season clock with manual selection, auto cycle and a length per season. Each season sets an air temperature and ground colors, and every cell gets its own temperature from height and sun exposure (Cordonnier et al. 2018).
 
-<img src="media/ecosystem/eco_m3_temperature.jpg" width="480">
+<img src="media/season/season_m3_temperature.jpg" width="480">
 
 <!-- Lilian: seasonal sun elevations -->
 
@@ -90,7 +90,7 @@ The `Wind` folder sets one direction and strength for the whole scene: flowers b
 
 Where it is freezing, rain is stored as snow. It melts in patches when it warms up and the water goes back into the erosion sim, so the ground gets about a third of its usual water in winter and double during the melt.
 
-<img src="media/ecosystem/eco_m3_water_year.png" width="480">
+<img src="media/snow/snow_m3_water_year.png" width="480">
 
 ### Erosion
 
@@ -102,7 +102,7 @@ Hydraulic erosion after Mei et al. 2007, with thermal erosion and a water-depth 
 
 Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.
 
-<img src="media/terrain/terrain_m3_occlusion.png" width="480">
+<img src="media/erosion/terrain_m3_occlusion.jpg" width="480">
 
 ### Ecosystem
 
@@ -122,7 +122,7 @@ Each flower is built in the vertex shader from its species parameters, in the sp
 
 | Petal shading | X-Toon shading |
 | --- | --- |
-| <img src="media/flowers/flowers_m2_closeup_2.png" width="360"> | <img src="media/flowers/flowers_m3_xtoon_1.png" width="360"> |
+| <img src="media/flowers/flowers_m2_closeup_2.jpg" width="360"> | <img src="media/flowers/flowers_m3_xtoon_1.jpg" width="360"> |
 
 ## Performance
 
@@ -165,9 +165,9 @@ Seasons, snow, dormancy and competition together added about 0.4 ms to a 7 ms fr
 
 | Pillars: erosion alone, then with thermal erosion | Needles: no soil creep, then with it |
 | --- | --- |
-| <img src="media/erosion/erosion_m1_no_thermal.png" width="180"> <img src="media/erosion/erosion_m1_with_thermal.png" width="180"> | <img src="media/ecosystem/eco_m2_creep_off.jpg" width="180"> <img src="media/ecosystem/eco_m2_creep_on.jpg" width="180"> |
+| <img src="media/erosion/erosion_m1_no_thermal.png" width="180"> <img src="media/erosion/erosion_m1_with_thermal.png" width="180"> | <img src="media/erosion/erosion_m2_creep_off.jpg" width="180"> <img src="media/erosion/erosion_m2_creep_on.jpg" width="180"> |
 | **Silted lakes: closed edges, then open to the sea** | **Flat flower heads: before and after** |
-| <img src="media/erosion/erosion_m2_closed_edges.png" width="180"> <img src="media/erosion/erosion_m2_open_edges.png" width="180"> | <img src="media/flowers/flowers_m2_head_before.png" width="180"> <img src="media/flowers/flowers_m2_head_after.png" width="180"> |
+| <img src="media/erosion/erosion_m2_closed_edges.png" width="180"> <img src="media/erosion/erosion_m2_open_edges.png" width="180"> | <img src="media/flowers/flowers_m2_head_before.jpg" width="180"> <img src="media/flowers/flowers_m2_head_after.jpg" width="180"> |
 
 - Pillars: hydraulic erosion on a grid is unstable, and thermal erosion collapses the pillars as they form
 - Needles: channels kept deepening while the ground between them never moved, until soil creep was added
@@ -210,7 +210,7 @@ The project started as three separate tracks, one per person, and was merged int
 
 | Erosion (Anna) | Ecosystem (Ximing) | Flowers (Lilian) |
 | --- | --- | --- |
-| <img src="media/erosion/erosion_m1_after30s.png" width="240"> | <img src="media/ecosystem/eco_m1_species.jpg" width="240"> | <img src="media/flowers/flowers_m1_2.png" width="240"> |
+| <img src="media/erosion/erosion_m1_after30s.png" width="240"> | <img src="media/ecosystem/eco_m1_species.jpg" width="240"> | <img src="media/flowers/flowers_m1_valley.png" width="240"> |
 
 *The three tracks at Milestone 1, before the merge.*
 
