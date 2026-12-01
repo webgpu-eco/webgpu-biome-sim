@@ -491,22 +491,23 @@ In "traditional" toon shading, a 1D texture is used for tone lookup.  The [X-Too
 
 #### Compute Terrain features
 
-From Milestone 2, our terrain still looks rather plain.
+From Milestone 2, our terrain still looked rather plain.  To improve shading, there are now four new maps in a terrain compute pass feature.
 
-Sun visibility
+**Sun visibility:** For each frame, a single thread per cell will compute cast shadows by raymarching toward the sun.  This involves cast shadows and valleys occluded by ridges, creating heightfield based shadows.
 
-Ambient Occlusion on base shading (no toon):
+**Ambient Occlusion:**
 
 <img width="824" height="563" alt="Screenshot 2026-11-30 100728" src="https://github.com/user-attachments/assets/54a6fd11-d0eb-4094-b1ac-2cc508310191" />
 
-Curvature:
+Ambient occlusion is calculated based on the angle relative to the horizon; it searches in 8 directions to find the place of steepest rise; the sine of the horizon angle then dictates the portion of the sky that gets blocked.
+
+**Curvature:** this mainly helps for cavity and ridge shading.
 
 **Moisture-based ground wetness.**  When water recedes, they now leave behind a delayed ring of slightly darker terrain, simulating damp ground where water is evaporating from.  The wetness is computed based on the moisture map.
 
 #### Fix: Flickering moisture
 
 The darkened terrain was originally colored where moisture is high.  However, because rain and snowmelt from erosion constantly move the water film each frame, the terrain darkening becomes noisy and there is a jittering effect.  To amend this, terrain wetness is now a feature pass that uses a spatial blurring method to smooth out the jittering.  A running average updates independent of framerate.  The blurring comes from a tent filter that cleans per-cell noise and softens edges.  Visual smoothing can be increased using a time-based blending parameter.  Although it is not perfect for all procedural terrains (especially where there are drastic changes in height and topology), this largely fixes the issue.
-
 
 <img width="698" height="353" alt="Screenshot 2026-11-30 125317" src="https://github.com/user-attachments/assets/37a9493b-a145-407e-9bd1-c00481db990e" />
 
