@@ -19,6 +19,7 @@ struct VSOut {
 @group(0) @binding(2) var<storage, read> flowers: array<FlowerParams, MAX_SPECIES>;
 @group(0) @binding(3) var<uniform> wind: Wind;
 @group(0) @binding(4) var<uniform> sky: Sky;
+@group(0) @binding(5) var<uniform> climate: Climate;
 
 const PI = 3.14159265;
 const TAU = 6.2831853;
@@ -326,7 +327,7 @@ fn shadePetal(in: VSOut, n: vec3f, toCamera: vec3f) -> vec3f {
   albedo *= 1.0 - 0.18 * vein;
 
   // diffuse: thin petals don't go to black
-  let ndl = dot(n, SUN_DIR);
+  let ndl = dot(n, climate.sunDir);
   let wrap = 0.35;
   let diffuse = max((ndl + wrap) / (1.0 + wrap), 0.0) * SUN_COLOR;
 
@@ -334,7 +335,7 @@ fn shadePetal(in: VSOut, n: vec3f, toCamera: vec3f) -> vec3f {
   // thin edges/tip, more "glow", veins block some light
   let thinness = mix(0.6, 1.0, max(abs(x), u));
   let backLit = max(-ndl, 0.0);
-  let towardSun = pow(max(dot(-toCamera, SUN_DIR), 0.0), 3.0);
+  let towardSun = pow(max(dot(-toCamera, climate.sunDir), 0.0), 3.0);
   let transmit = (0.55 * backLit + 0.6 * towardSun) 
                   * thinness * (1.0 - 0.5 * vein);
   let transmitted = transmit * SUN_COLOR * albedo * albedo * 1.6; // squared albedo for better glow saturation
@@ -365,5 +366,5 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   if (in.part == PART_PETAL) {
     return vec4(gamma(applyFog(shadePetal(in, n, toCamera), in.world, cam.pos, sky)), 1.0);
   }
-  return vec4f(gamma(shade(in.color, n, in.world, cam.pos, sky)), 1.0);
+  return vec4f(gamma(shade(in.color, n, in.world, cam.pos, sky, climate.sunDir)), 1.0);
 }

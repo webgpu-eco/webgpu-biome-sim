@@ -65,7 +65,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let m = textureLoad(moistureTex, p, 0).r;
   let g = heightGradient(heightTex, p);
   let slope = gradientSlope(g);
-  let t = temperature(climate.airTemp, h, gradientNormal(g));
+  let t = temperature(climate.airTemp, h, gradientNormal(g), climate.sunDir);
   let rnd = rand3(vec3u(gid.xy, sim.frame));
   let newSeed = u32(
     rand3(vec3u(gid.yx, sim.frame + 7919u)).x * 16.0

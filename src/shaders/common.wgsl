@@ -37,6 +37,58 @@ struct Climate {
   airTemp: f32, // deg C at sea level
   dryGrass: vec3f,
   light: vec3f, // sun tint
+  sunDir: vec3f, // unit, degree toward sun (higher in summer, lower in winter)
+  shadowSoftness: f32, // "penumbra" for terrain shadow pass
+}
+
+// 48 bytes, X-Toon (Barla et al. 2006): a 2D tone texture indexed by:
+// x = lighting term
+// y = tone detail D
+// one layer per season!
+struct Toon {
+  zMin: f32, // distance tone detail starts to drop
+  zRatio: f32, // r > 1: detail reaches 0 at zMin * r
+  orientPower: f32, // exponent for near silhouette detail
+  shapeDetail: f32, // 0 (original normals)..1 (abstracted normals)
+  seasonA: u32, // tone layers to blend, and how far toward seasonB
+  seasonB: u32,
+  seasonMix: f32,
+  gain: f32, // tone texture is 8-bit so lit values above 1 come from here
+  enabled: u32, // 0 = original shading for side-by-side comparison
+  _pad0: u32,
+  _pad1: u32,
+  _pad2: u32,
+}
+
+// Depth-based detail (levels of abstraction, aerial perspective):
+// 1 near, 0 at zMin * zRatio
+fn detailDepth(z: f32, t: Toon) -> f32 {
+  return clamp(
+    1.0 - log(max(z, t.zMin) / t.zMin) / log(t.zRatio),
+    0.0, 1.0
+  );
+}
+
+// Orientation-based detail:
+// 0 edge, 1 facing viewer
+fn detailOrient(n: vec3f, v: vec3f, t: Toon) -> f32 {
+  return pow(abs(dot(n, v)), t.orientPower);
+}
+
+// Highlight detail
+// concentrated around the mirror direction of the sun
+fn detailHighlight(n: vec3f, v: vec3f, l: vec3f, shininess: f32) -> f32 {
+  return pow(max(dot(reflect(-l, n), v), 0.0), shininess);
+}
+
+// Tone lookup
+// Row 0 of each layer is full detail
+// textureSampleLevel (not textureSample) so it works after per-pixel branches
+fn xtoon(tone: texture_2d_array<f32>, samp: sampler, x: f32, d: f32, t: Toon) -> vec3f {
+  let uv = vec2f(clamp(x, 0.002, 0.998), clamp(1.0 - d, 0.002, 0.998));
+  let a = textureSampleLevel(tone, samp, uv, t.seasonA, 0.0).rgb;
+  let b = textureSampleLevel(tone, samp, uv, t.seasonB, 0.0).rgb;
+  return mix(a, b, t.seasonMix) * t.gain;
 }
 
 // plant lifecycle (ecosystem controls when plant dies, compact controls look)
@@ -86,6 +138,8 @@ fn lifecycle(cell: vec2u, seed: u32, lifespan: u32) -> Lifecycle {
   return lc;
 }
 
+// Keep this for any shaders not yet bound to Climate!
+// anything lit by sun uses climate.sunDir, which follows seasonal cycling
 const SUN_DIR = vec3f(0.645, 0.591, 0.484);
 
 // per-plant species parameters (look for tracks/flowers.ts for packing)
@@ -227,8 +281,8 @@ fn gradientSlope(g: vec2f) -> f32 {
 const LAPSE = 20.0;      // lost from sea level to the top
 const SUN_WARMTH = 10.0; // gained in full sun
 
-fn temperature(air: f32, h: f32, n: vec3f) -> f32 {
-  return air - LAPSE * h + SUN_WARMTH * (max(dot(n, SUN_DIR), 0.0) - SUN_DIR.y);
+fn temperature(air: f32, h: f32, n: vec3f, sunDir: vec3f) -> f32 {
+  return air - LAPSE * h + SUN_WARMTH * (max(dot(n, sunDir), 0.0) - sunDir.y);
 }
 
 const SUN_COLOR = vec3f(1.0, 0.95, 0.85);
@@ -244,8 +298,8 @@ fn applyFog(color: vec3f, world: vec3f, camPos: vec3f, sky: Sky) -> vec3f {
   return mix(color, sky.color, fog);
 }
 
-fn shade(albedo: vec3f, n: vec3f, world: vec3f, camPos: vec3f, sky: Sky) -> vec3f {
-  let diffuse = max(dot(n, SUN_DIR), 0.0) * SUN_COLOR;
+fn shade(albedo: vec3f, n: vec3f, world: vec3f, camPos: vec3f, sky: Sky, sunDir: vec3f) -> vec3f {
+  let diffuse = max(dot(n, sunDir), 0.0) * SUN_COLOR;
   return applyFog(albedo * (diffuse + ambientLight(n, sky)), world, camPos, sky);
 }
 

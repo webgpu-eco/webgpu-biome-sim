@@ -21,7 +21,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
   let h = loadHeight(heightTex, p);
   let g = heightGradient(heightTex, p);
-  let t = temperature(climate.airTemp, h, gradientNormal(g));
+  let t = temperature(climate.airTemp, h, gradientNormal(g), climate.sunDir);
   var pack = textureLoad(snow, p).r * (1.0 - params.clear);
 
   let frozen = 1.0 - smoothstep(-1.0, 1.0, t);
