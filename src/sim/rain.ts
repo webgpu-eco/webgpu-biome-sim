@@ -93,6 +93,10 @@ export class Rain {
     return this.count;
   }
 
+  get followsClouds() {
+    return this.params.underClouds && this.clouds.params.show;
+  }
+
   addGui(gui: GUI) {
     const folder = gui.addFolder('Rain');
     folder.add(this.params, 'snow', 0, 1);
@@ -131,7 +135,7 @@ export class Rain {
       this.params.snow,
       mix('sway'),
       // With the clouds hidden there is nothing to be under, so it falls everywhere.
-      this.params.underClouds && this.clouds.params.show ? 1 : 0,
+      this.followsClouds ? 1 : 0,
     ]));
   }
 

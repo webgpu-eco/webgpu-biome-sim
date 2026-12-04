@@ -19,6 +19,8 @@ struct SimParams {
   seed: f32,        // offsets the moisture baseline noise, same seed as the terrain (export pass only)
   baseline: f32,    // weight of the height/noise moisture baseline (export pass only)
   creep: f32,       // soil creep: how fast material moves down any slope, however gentle
+  cloudRain: f32,   // 1 = rain only under clouds, 0 = evenly
+  rainGain: f32,    // scales rain under clouds so the map average stays rainRate
 }
 
 @group(0) @binding(0) var<uniform> sim: SimParams;
@@ -34,14 +36,20 @@ struct SimParams {
 // per cell: rain held back as snow, or melt added (sim/snow.ts)
 @group(0) @binding(7) var snowWater: texture_2d<f32>;
 
+// same cloud field as the drawn clouds and rain (sim/clouds.ts)
+@group(0) @binding(8) var<uniform> clouds: CloudParams;
+
 @compute @workgroup_size(8, 8)
 fn rain(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(stateIn);
   if (id.x >= dims.x || id.y >= dims.y) { return; }
 
+  let world = (vec2f(id.xy) + 0.5) / f32(GRID) * WORLD_SIZE - WORLD_SIZE / 2;
+  let wet = smoothstep(0, 0.3, cloudDensity(world, clouds, 0.0));
+  let factor = mix(1, wet * sim.rainGain, sim.cloudRain);
 
   var cell = textureLoad(stateIn, id.xy, 0);
-  cell.g = max(cell.g + (sim.rainRate + textureLoad(snowWater, id.xy, 0).r) * sim.dt, 0.0);
+  cell.g = max(cell.g + (sim.rainRate * factor + textureLoad(snowWater, id.xy, 0).r) * sim.dt, 0.0);
   textureStore(stateOut, id.xy, cell);
 }
 

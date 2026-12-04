@@ -108,7 +108,8 @@ export class EcosystemTrack implements Track {
   private moisture = createGridTexture(GRID, TERRAIN_FORMAT, T.TEXTURE_BINDING | T.STORAGE_BINDING);
   private season = new Season();
   private snow = new Snow(this.height, this.season.uniforms);
-  private erosion = new ErosionSim(this.height, this.moisture, this.snow.water);
+  private clouds = new Clouds();
+  private erosion = new ErosionSim(this.height, this.moisture, this.snow.water, this.clouds.uniforms);
   private useStub = new URLSearchParams(location.search).get('terrain') === 'stub';
   private state = createGridTexture(GRID, STATE_FORMAT, T.TEXTURE_BINDING | T.COPY_DST);
   private stateNext = createGridTexture(GRID, STATE_FORMAT, T.STORAGE_BINDING | T.COPY_SRC);
@@ -125,7 +126,6 @@ export class EcosystemTrack implements Track {
 
   private wind = new Wind();
   private sky = new Sky();
-  private clouds = new Clouds();
   private rain = new Rain(this.height, this.wind, this.clouds);
   private stages = new Stages({
     season: this.season,
@@ -253,7 +253,11 @@ export class EcosystemTrack implements Track {
     // the stub has no sim clock
     const simDt = this.useStub ? 0.1 : this.erosion.stepDt * this.erosion.sim.stepsPerFrame;
     this.snow.frame(encoder, simDt, this.erosion.sim.rainRate);
-    if (!this.useStub) this.erosion.frame(encoder);
+    if (!this.useStub) {
+      this.erosion.cloudRain = this.rain.followsClouds ? 1 : 0;
+      this.erosion.rainGain = this.clouds.rainGain();
+      this.erosion.frame(encoder);
+    }
     this.wind.update(dt);
     this.sky.update();
     this.rain.update(dt, this.erosion.sim.rainRate);
