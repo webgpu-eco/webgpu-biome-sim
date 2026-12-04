@@ -209,7 +209,7 @@ export class ErosionSim {
         { binding: 1, resource: this.stateTex[i].createView() },
         { binding: 2, resource: this.stateTex[1-i].createView() },
         { binding: 7, resource: snowWater.createView() },
-        { binding: 8, resource: {buffer: clouds } },
+        { binding: 8, resource: { buffer: clouds } },
       ],
     }));
 

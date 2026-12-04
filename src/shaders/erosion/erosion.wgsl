@@ -44,10 +44,14 @@ fn rain(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(stateIn);
   if (id.x >= dims.x || id.y >= dims.y) { return; }
 
+  // Same fade at the cloud edge as the drawn rain (rain.wgsl), but sampled straight
+  // overhead: the drawn drops land downwind by the wind drift, the water here does not.
   let world = (vec2f(id.xy) + 0.5) / f32(GRID) * WORLD_SIZE - WORLD_SIZE / 2;
   let wet = smoothstep(0, 0.3, cloudDensity(world, clouds, 0.0));
   let factor = mix(1, wet * sim.rainGain, sim.cloudRain);
 
+  // Snow still stores rain evenly, clouds or not, so under a clear sky it can take back
+  // water that never fell here; the max() keeps the depth from going negative.
   var cell = textureLoad(stateIn, id.xy, 0);
   cell.g = max(cell.g + (sim.rainRate * factor + textureLoad(snowWater, id.xy, 0).r) * sim.dt, 0.0);
   textureStore(stateOut, id.xy, cell);

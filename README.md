@@ -74,7 +74,7 @@ A season clock with manual selection, auto cycle and a length per season. Each s
 
 ### Weather
 
-Each season has its own sky color and fog, blended smoothly between seasons. Clouds are drifting layers of fBm noise. Rain turns into sleet and then snow toward winter, and only falls under clouds.
+Each season has its own sky color and fog, blended smoothly between seasons. Clouds are drifting layers of fBm noise. Rain turns into sleet and then snow toward winter, and only falls under clouds. The erosion sim adds water under the same clouds, scaled up so the map gets the same total unless the sky is nearly clear.
 
 | spring | summer | fall | winter |
 | --- | --- | --- | --- |

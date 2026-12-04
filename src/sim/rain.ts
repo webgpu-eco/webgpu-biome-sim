@@ -93,6 +93,8 @@ export class Rain {
     return this.count;
   }
 
+  // Whether rain falls only under clouds, here and in the erosion sim. With the clouds
+  // hidden there is nothing to be under, so it falls everywhere.
   get followsClouds() {
     return this.params.underClouds && this.clouds.params.show;
   }
@@ -134,7 +136,6 @@ export class Rain {
       WIND_SPEED * mix('drift'),
       this.params.snow,
       mix('sway'),
-      // With the clouds hidden there is nothing to be under, so it falls everywhere.
       this.followsClouds ? 1 : 0,
     ]));
   }
