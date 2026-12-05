@@ -26,6 +26,10 @@ export interface FlowerSpecies {
     stemColor: number[];
 }
 
+// Petal size every species starts with; the stages card scales these.
+const PETAL_LENGTH = 0.25;
+const PETAL_WIDTH = 0.15;
+
 // unit height flowers (plants.wgsl responsible for scaling)
 function defaults(petalColor: number[]): FlowerSpecies {
     return {
@@ -41,8 +45,8 @@ function defaults(petalColor: number[]): FlowerSpecies {
         leafLength: 0.3,
         leafWidth: 0.12,
         leafDroop: 0.1,
-        petalLength: 0.25,
-        petalWidth: 0.15,
+        petalLength: PETAL_LENGTH,
+        petalWidth: PETAL_WIDTH,
         petalCup: 0.4,
         centerRadius: 0.06,
         petalColor: [...petalColor],
@@ -96,21 +100,30 @@ export class Flowers {
     // Flowers card in the stages panel. Returns each slider with the per-species
     // properties it sets, so the panel can point at them in the main GUI.
     addCard(card: GUI) {
-        const base = defaults([]);
-        const apply = () => {
-            for (const f of this.species) {
-                f.stemHeight = this.all.stemHeight;
-                f.petalLength = base.petalLength * this.all.petalSize;
-                f.petalWidth = base.petalWidth * this.all.petalSize;
-                f.petalCount = this.all.petalCount;
-            }
+        // A slider writes only its own properties, so moving one leaves what was set
+        // per species for the others alone.
+        const toAll = (write: (f: FlowerSpecies) => void) => () => {
+            this.species.forEach(write);
             this.upload();
             this.folder?.controllersRecursive().forEach((c) => c.updateDisplay());
         };
+        const a = this.all;
         return [
-            { slider: card.add(this.all, 'stemHeight', 0.2, 2).name('stem height').onChange(apply), sets: ['stemHeight'] },
-            { slider: card.add(this.all, 'petalSize', 0.3, 2).name('petal size').onChange(apply), sets: ['petalLength', 'petalWidth'] },
-            { slider: card.add(this.all, 'petalCount', 1, FLOWER_BUDGET.MAX_PETALS, 1).name('petal count').onChange(apply), sets: ['petalCount'] },
+            {
+                slider: card.add(a, 'stemHeight', 0.2, 2).name('stem height').onChange(toAll((f) => (f.stemHeight = a.stemHeight))),
+                sets: ['stemHeight'],
+            },
+            {
+                slider: card.add(a, 'petalSize', 0.3, 2).name('petal size').onChange(toAll((f) => {
+                    f.petalLength = PETAL_LENGTH * a.petalSize;
+                    f.petalWidth = PETAL_WIDTH * a.petalSize;
+                })),
+                sets: ['petalLength', 'petalWidth'],
+            },
+            {
+                slider: card.add(a, 'petalCount', 1, FLOWER_BUDGET.MAX_PETALS, 1).name('petal count').onChange(toAll((f) => (f.petalCount = a.petalCount))),
+                sets: ['petalCount'],
+            },
         ];
     }
 

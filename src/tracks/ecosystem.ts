@@ -160,8 +160,6 @@ export class EcosystemTrack implements Track {
   private groundReadback = new Readback(4);
   private ground = 0;
 
-  // Use per-species flower shape (created before bind groups use buffer)
-
   private stubPipeline = computePipeline(terrainStubWgsl);
   private stepPipeline = computePipeline(speciesWgsl + ecosystemWgsl);
   private compactPipeline = computePipeline(speciesWgsl + compactWgsl);
