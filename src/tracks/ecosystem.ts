@@ -49,7 +49,7 @@ import terrainWgsl from '../shaders/terrain.wgsl?raw';
 import plantsWgsl from '../shaders/plants.wgsl?raw';
 
 const VIEWS = ['shaded', 'height', 'moisture', 'slope', 'species', 'viability', 'habitat', 'temperature', 'lifecycle',
-  'sun', 'occlusion', 'curvature', 'rain map',
+  'sun', 'occlusion', 'curvature', 'rain map', 'water', 'cloud shadow',
 ];
 const EYE_HEIGHT = 3.5; // world units; flowers are about 1 tall, so they come up to the waist
 
@@ -132,6 +132,7 @@ export class EcosystemTrack implements Track {
   private terrainIndexCount = (GRID - 1) * (GRID - 1) * 6;
   private terrainIndexBuffer = createBuffer(B.INDEX, terrainIndices(GRID));
 
+  private flowers = new Flowers();
   private wind = new Wind();
   private sky = new Sky();
   private rain = new Rain(this.height, this.wind, this.clouds);
@@ -143,6 +144,7 @@ export class EcosystemTrack implements Track {
     erosion: this.erosion.sim,
     terrain: { isLive: () => !this.useStub, setLive: (on) => this.setTerrainLive(on) },
     plants: this.settings,
+    flowers: this.flowers,
     running: {
       erosion: { isOn: () => this.erosion.erode, set: (on) => this.erosion.setErode(on) },
       ecosystem: {
@@ -157,9 +159,6 @@ export class EcosystemTrack implements Track {
   private panel = new PopulationPanel(MAX_SPECIES);
   private groundReadback = new Readback(4);
   private ground = 0;
-
-  // Use per-species flower shape (created before bind groups use buffer)
-  private flowers = new Flowers();
 
   private stubPipeline = computePipeline(terrainStubWgsl);
   private stepPipeline = computePipeline(speciesWgsl + ecosystemWgsl);
@@ -192,6 +191,8 @@ export class EcosystemTrack implements Track {
     { buffer: this.animParams },
     { buffer: this.simParams },
     { buffer: this.season.uniforms },
+    this.erosion.water.createView(),
+    { buffer: this.clouds.uniforms },
   ]);
   private terrainBindGroup = createBindGroup(this.terrainPipeline, [
     { buffer: camera.uniformBuffer },
@@ -209,6 +210,7 @@ export class EcosystemTrack implements Track {
     { buffer: this.look.uniforms },
     this.features.view,
     { buffer: this.clouds.uniforms },
+    this.erosion.water.createView(),
   ]);
   private plantsBindGroup = createBindGroup(
     this.plantsPipeline,
@@ -218,7 +220,7 @@ export class EcosystemTrack implements Track {
       { buffer: this.flowers.buffer },
       { buffer: this.wind.uniforms },
       { buffer: this.sky.uniforms },
-      { buffer: this.season.uniforms }
+      { buffer: this.season.uniforms },
     ]
   );
 

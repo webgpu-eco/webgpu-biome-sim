@@ -91,9 +91,26 @@ export function addStagesPanel(stages: Stages, root: GUI) {
     for (const input of stages.inputs.filter((x) => x.node === node)) {
       refreshers.push(addInput(card, input, root, refresh));
     }
+    if (node === 'Flowers') addFlowerSliders(card, stages, root);
     if (i + 1 < NODES.length) refreshers.push(addConnector(panel, stages, node, NODES[i + 1], refresh));
   });
   refresh();
+}
+
+// The Flowers card's own sliders. Each sets every species at once, so clicking its name
+// finds the sliders it moves, one per species.
+function addFlowerSliders(card: GUI, stages: Stages, root: GUI) {
+  const species: object[] = stages.flowers.species;
+  for (const { slider, sets } of stages.flowers.addCard(card)) {
+    slider.$name.style.fontWeight = '700';
+    slider.$name.style.cursor = 'pointer';
+    slider.$name.title = 'click to find this on the right';
+    slider.$name.addEventListener('click', () => {
+      const own = root.controllersRecursive().filter((c) => species.includes(c.object) && sets.includes(c.property));
+      own.forEach((c) => openUpTo(c.parent));
+      reveal(own.map((c) => c.domElement));
+    });
+  }
 }
 
 // A stage's on/off, e.g. whether erosion is running.
