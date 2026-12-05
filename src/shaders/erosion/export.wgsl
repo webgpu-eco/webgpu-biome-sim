@@ -32,6 +32,7 @@ struct SimParams {
 @group(0) @binding(2) var wet: texture_storage_2d<r32float, read_write>;   // EMA state
 @group(0) @binding(3) var<uniform> sim: SimParams;
 @group(0) @binding(4) var moistureOut: texture_storage_2d<r32float, write>; // what the ecosystem reads
+@group(0) @binding(5) var water: texture_storage_2d<r32float, write>;       // water depth, for drawing
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -57,4 +58,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let base = 0.6 * (1.0 - h) + 0.5 * fbm(p * 2.3 + vec2f(5.0, -3.0)) - 0.15;
   let m = clamp(sim.baseline * base + ema, 0, 1);
   textureStore(moistureOut, id.xy, vec4f(m, 0, 0, 0));
+
+  textureStore(water, id.xy, vec4f(cell.g, 0, 0, 0));
 }

@@ -27,12 +27,31 @@ struct VSOut {
 @group(0) @binding(12) var<uniform> toon: Toon;
 // r sun visibility, g ambient occlusion, b curvature (from features)
 @group(0) @binding(13) var featureTex: texture_2d<f32>;
-// for the rain map view
-@group(0) @binding(14) var<uniform> clouds: CloudParams;
+@group(0) @binding(14) var<uniform> clouds: CloudParams; // for the rain map view
+@group(0) @binding(15) var waterTex: texture_2d<f32>; // water depth from the erosion sim, height units
+
+// Water depth (height units) where water starts to show and where it fully covers
+// the ground. Under WATER_SHOW_MIN it is a film or a trickle down a slope, not drawn.
+const WATER_SHOW_MIN = 0.004;
+const WATER_SHOW_FULL = 0.015;
 
 // debug flower species
 fn speciesColor(id: u32) -> vec3f {
   return flowers[min(id - 1u, MAX_SPECIES - 1u)].petalColor.rgb;
+}
+
+// Height of the drawn surface at a grid point: the bed, plus the water on it
+// once it is deep enough to show.
+fn surfaceHeight(p: vec2i) -> f32 {
+  let depth = loadHeight(waterTex, p);
+  return loadHeight(heightTex, p) + depth * smoothstep(WATER_SHOW_MIN, WATER_SHOW_FULL, depth);
+}
+
+fn surfaceGradient(p: vec2i) -> vec2f {
+  let dx = surfaceHeight(p + vec2i(1, 0)) - surfaceHeight(p - vec2i(1, 0));
+  let dz = surfaceHeight(p + vec2i(0, 1)) - surfaceHeight(p - vec2i(0, 1));
+  let cell = WORLD_SIZE / f32(GRID);
+  return vec2f(dx, dz) * HEIGHT_SCALE / (2.0 * cell);
 }
 
 @vertex
@@ -41,8 +60,8 @@ fn vs(@builtin(vertex_index) i: u32) -> VSOut {
   let uv = (vec2f(g) + 0.5) / f32(GRID);
   let xz = (uv - 0.5) * WORLD_SIZE;
   var out: VSOut;
-  out.world = vec3f(xz.x, loadHeight(heightTex, g) * HEIGHT_SCALE, xz.y);
-  out.normal = gradientNormal(heightGradient(heightTex, g));
+  out.world = vec3f(xz.x, surfaceHeight(g) * HEIGHT_SCALE, xz.y);
+  out.normal = gradientNormal(surfaceGradient(g));
   out.uv = uv;
   out.clip = cam.viewProj * vec4f(out.world, 1.0);
   return out;
@@ -90,6 +109,9 @@ fn fs(in: VSOut) -> @location(0) vec4f {
 
     let snowDepth = sampleHeight(snowTex, in.uv);
     let albedo = biomeColor(surface, m, slope, in.world, sampleHeight(snowTex, in.uv));
+    // water sitting on the land, from the erosion sim; fades in over the shore
+    let depth = sampleHeight(waterTex, in.uv);
+    let pond = smoothstep(WATER_SHOW_MIN, WATER_SHOW_FULL, depth);
 
     // basic wet ground
     // add a slowing blur because otherwise it flickers a lot
@@ -103,13 +125,14 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       let x = (0.5 * dot(n, climate.sunDir) + 0.5) * sunVis * mix(0.7, 1.0, ao);
       let d = detailDepth(distance(in.world, cam.pos), toon);
       let lit = ground * xtoon(toneTex, toneSamp, x, d, toon);
-
-      return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
+      let shown = mix(applyFog(lit, in.world, cam.pos, sky), waterColor(in.world), pond);
+      return vec4f(gamma(shown), 1.0);
     }
 
     let diffuse = max(dot(n, climate.sunDir), 0.0) * SUN_COLOR * sunVis;
     let lit = ground * climate.light * (diffuse + ambientLight(n, sky) * ao);
-    return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
+    let shown = mix(applyFog(lit, in.world, cam.pos, sky), waterColor(in.world), pond);
+    return vec4f(gamma(shown), 1.0);
   }
 
   var color: vec3f;
@@ -160,6 +183,16 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       // The clouds turn magenta and the drops yellow in this view (clouds.wgsl, rain.wgsl).
       let share = select(rainShare(in.world.xz, clouds), 1.0, clouds.debug > 1.5);
       color = mix(vec3f(0.45), DEBUG_WET, share);
+    }
+    case 13u: {
+      // water depth from the erosion sim, in bands of one hue so it does not read as
+      // flowers: grey under 0.0005, then pale to dark blue at 0.0005, 0.002, 0.005, 0.02
+      let d = sampleHeight(waterTex, in.uv);
+      color = vec3f(0.45);
+      if (d > 0.0005) { color = vec3f(0.72, 0.9, 0.95); }
+      if (d > 0.002) { color = vec3f(0.3, 0.75, 0.92); }
+      if (d > 0.005) { color = vec3f(0.12, 0.45, 0.9); }
+      if (d > 0.02) { color = vec3f(0.04, 0.12, 0.55); }
     }
     default: { // basically case 8
       // young to old, brown while wilting

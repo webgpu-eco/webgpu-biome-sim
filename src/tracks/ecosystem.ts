@@ -49,7 +49,7 @@ import terrainWgsl from '../shaders/terrain.wgsl?raw';
 import plantsWgsl from '../shaders/plants.wgsl?raw';
 
 const VIEWS = ['shaded', 'height', 'moisture', 'slope', 'species', 'viability', 'habitat', 'temperature', 'lifecycle',
-  'sun', 'occlusion', 'curvature', 'rain map',
+  'sun', 'occlusion', 'curvature', 'rain map', 'water',
 ];
 const EYE_HEIGHT = 3.5; // world units; flowers are about 1 tall, so they come up to the waist
 
@@ -209,6 +209,7 @@ export class EcosystemTrack implements Track {
     { buffer: this.look.uniforms },
     this.features.view,
     { buffer: this.clouds.uniforms },
+    this.erosion.water.createView(),
   ]);
   private plantsBindGroup = createBindGroup(
     this.plantsPipeline,
