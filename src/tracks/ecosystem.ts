@@ -49,7 +49,7 @@ import terrainWgsl from '../shaders/terrain.wgsl?raw';
 import plantsWgsl from '../shaders/plants.wgsl?raw';
 
 const VIEWS = ['shaded', 'height', 'moisture', 'slope', 'species', 'viability', 'habitat', 'temperature', 'lifecycle',
-  'sun', 'occlusion', 'curvature'
+  'sun', 'occlusion', 'curvature', 'rain map',
 ];
 const EYE_HEIGHT = 3.5; // world units; flowers are about 1 tall, so they come up to the waist
 
@@ -114,7 +114,8 @@ export class EcosystemTrack implements Track {
   // x toon tone textures for stylized shading
   private look = new Look(this.season);
   private snow = new Snow(this.height, this.season.uniforms);
-  private erosion = new ErosionSim(this.height, this.moisture, this.snow.water);
+  private clouds = new Clouds();
+  private erosion = new ErosionSim(this.height, this.moisture, this.snow.water, this.clouds.uniforms);
   // shadows, occlusion, curvature from the heightfield, for terrain shading
   private features = new Features(this.height, this.moisture, this.season.uniforms);
   private useStub = new URLSearchParams(location.search).get('terrain') === 'stub';
@@ -133,7 +134,6 @@ export class EcosystemTrack implements Track {
 
   private wind = new Wind();
   private sky = new Sky();
-  private clouds = new Clouds();
   private rain = new Rain(this.height, this.wind, this.clouds);
   private stages = new Stages({
     season: this.season,
@@ -208,6 +208,7 @@ export class EcosystemTrack implements Track {
     this.look.sampler,
     { buffer: this.look.uniforms },
     this.features.view,
+    { buffer: this.clouds.uniforms },
   ]);
   private plantsBindGroup = createBindGroup(
     this.plantsPipeline,
@@ -269,11 +270,16 @@ export class EcosystemTrack implements Track {
     // the stub has no sim clock
     const simDt = this.useStub ? 0.1 : this.erosion.stepDt * this.erosion.sim.stepsPerFrame;
     this.snow.frame(encoder, simDt, this.erosion.sim.rainRate);
-    if (!this.useStub) this.erosion.frame(encoder);
+    if (!this.useStub) {
+      this.erosion.cloudRain = this.rain.followsClouds ? 1 : 0;
+      this.erosion.rainGain = this.clouds.rainGain();
+      this.erosion.frame(encoder);
+    }
     this.features.frame(encoder, dt); // after height and sun updated
     this.wind.update(dt);
     this.sky.update();
     this.rain.update(dt, this.erosion.sim.rainRate);
+    this.clouds.debug = this.settings.view !== 'rain map' ? 0 : this.rain.followsClouds ? 1 : 2;
     this.clouds.update(dt, this.wind);
     const reseeded = this.stateDirty;
     const stepping = reseeded || this.takeStep(dt);

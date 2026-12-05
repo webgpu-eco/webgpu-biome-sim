@@ -129,14 +129,17 @@ export class Stages {
       number('Weather', 'Season', 'cloud alpha', season, h.clouds.params, 'alpha', [0.85, 0.85, 0.8, 0.75], [0, 1]),
       // Snow in winter, rain the rest of the year, sleet as winter comes and goes.
       number('Weather', 'Season', 'snow', season, h.rain.params, 'snow', [0, 0, 0, 1], [0, 1], { fixed: true }),
-      // Inside Weather: rain and snow only fall where there is cloud overhead.
+      // Inside Weather: rain and snow only fall where there is cloud overhead, and the
+      // erosion sim only adds water there.
       {
         node: 'Weather', from: 'Clouds', label: 'rain area', fallback: 'everywhere',
         isOn: () => h.rain.params.underClouds, set: (on) => (h.rain.params.underClouds = on),
         mirror: { object: h.rain.params, property: 'underClouds' },
       },
       // More cloud, more rain; spring's 0.4 cover gives the sim's default 0.0003. Off by
-      // default: winter water should fall as snow, and nothing builds snow up yet.
+      // default so the rain rate stays fixed: the plants were tuned at this rate, and the
+      // erosion timings need it to be repeatable. Connected, winter's extra rain is stored
+      // as snow and comes back at the melt.
       number('Erosion', 'Weather', 'rain rate', cover, h.erosion, 'rainRate', [0.0001, 0.0006], [0, 0.005], { connected: false }),
       {
         node: 'Ecosystem', from: 'Erosion', label: 'terrain', fallback: 'noise stub',

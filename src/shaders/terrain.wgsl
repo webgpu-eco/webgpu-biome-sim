@@ -27,6 +27,8 @@ struct VSOut {
 @group(0) @binding(12) var<uniform> toon: Toon;
 // r sun visibility, g ambient occlusion, b curvature (from features)
 @group(0) @binding(13) var featureTex: texture_2d<f32>;
+// for the rain map view
+@group(0) @binding(14) var<uniform> clouds: CloudParams;
 
 // debug flower species
 fn speciesColor(id: u32) -> vec3f {
@@ -153,6 +155,12 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       let k = tanh(feat.b * 0.05);
       color = mix(vec3f(0.5), select(vec3f(0.9, 0.3, 0.2), vec3f(0.2, 0.4, 0.9), k > 0.0), abs(k));
     }
+    case 12u: {
+      // rain map: cyan where the erosion sim is adding rain, grey where it is not.
+      // The clouds turn magenta and the drops yellow in this view (clouds.wgsl, rain.wgsl).
+      let share = select(rainShare(in.world.xz, clouds), 1.0, clouds.debug > 1.5);
+      color = mix(vec3f(0.45), DEBUG_WET, share);
+    }
     default: { // basically case 8
       // young to old, brown while wilting
       let lc = lifecycle(vec2u(p), plantSeed(cell.a), sim.lifespan);
@@ -164,7 +172,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     }
   }
 
-  if (draw.view >= 9u) {
+  if (draw.view >= 9u && draw.view <= 11u) {
     return vec4f(gamma(color), 1.0); // feature maps show the raw values
   }
 

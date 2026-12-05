@@ -179,6 +179,7 @@ struct CloudParams {
   size: f32,     // width of the layer, in world units
   layers: f32,   // layer count, f32 so the struct is all floats
   spacing: f32,  // vertical gap between layers
+  debug: f32,    // the rain map view: 0 off, 1 on, 2 on while rain falls everywhere
 }
 
 fn pcg3d(vIn: vec3u) -> vec3u {
@@ -241,6 +242,18 @@ fn cloudDensity(world: vec2f, c: CloudParams, bias: f32) -> f32 {
   let edge = 1.0 - smoothstep(0.6, 1.0, length(world) / (c.size * 0.5));
   return density * edge;
 }
+
+// How much of the rain reaches a world xz position, 0 under clear sky to 1 well under a
+// cloud, fading over the cloud's edge. The drawn rain and the erosion sim both use this.
+fn rainShare(world: vec2f, c: CloudParams) -> f32 {
+  return smoothstep(0.0, 0.3, cloudDensity(world, c, 0.0));
+}
+
+// Colors of the rain map view, far from anything in the scene so they stand out:
+// the clouds, the drops, and the ground the erosion sim is adding rain to.
+const DEBUG_CLOUD = vec3f(1.0, 0.0, 1.0);
+const DEBUG_RAIN = vec3f(1.0, 0.9, 0.0);
+const DEBUG_WET = vec3f(0.0, 0.9, 1.0);
 
 fn texel(uv: vec2f) -> vec2i {
   return clamp(vec2i(uv * f32(GRID)), vec2i(0), vec2i(i32(GRID) - 1));

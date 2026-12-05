@@ -9,6 +9,14 @@ import cloudsWgsl from '../shaders/weather/clouds.wgsl?raw';
 const spacing = 1.5; // vertical gap between layers, world units
 const DRIFT = WIND_SPEED / 2; // clouds move at half the wind speed
 
+// Map average of rainShare() (common.wgsl) at cover 0, 0.1, ... 1,
+// averaged over 60 cloud positions. It barely changes with `scale`. At any one moment it
+// is off by about 0.09 at the default cover, as clouds drift on and off the map.
+const RAIN_SHARE = [0.001, 0.011, 0.045, 0.127, 0.256, 0.418, 0.59, 0.747, 0.874, 0.951, 0.988];
+// With little cloud the same rain would pour onto a few spots, so the scale-up stops here
+// and less cloud than about 0.3 means less rain in total.
+const MAX_RAIN_GAIN = 8;
+
 // A few stacked layers of fbm clouds that drift over the map.
 export class Clouds {
   params = {
@@ -24,8 +32,11 @@ export class Clouds {
   // Wider than the map so the edge fade happens off the map.
   private size = WORLD_SIZE * 2.2;
   private offset = [0, 0];
+  // The rain map view, CloudParams.debug: 0 off, 1 on, 2 on while rain falls everywhere.
+  // Set by the track each frame, since whether rain follows the clouds is Rain's to say.
+  debug = 0;
 
-  // CloudParams in common.wgsl: offset (xz), cover, scale, alpha, height, size, layers, spacing.
+  // CloudParams in common.wgsl: offset (xz), cover, scale, alpha, height, size, layers, spacing, debug.
   // Bind this in any shader that calls cloudDensity().
   readonly uniforms: GPUBuffer;
   private pipeline: GPURenderPipeline;
@@ -70,6 +81,15 @@ export class Clouds {
     });
   }
 
+  // How much to scale up rain that only falls under clouds so the map average stays
+  // the rain rate: 1 / the share of the map that is raining at this cover.
+  rainGain() {
+    const x = Math.min(Math.max(this.params.cover, 0), 1) * (RAIN_SHARE.length - 1);
+    const i = Math.min(Math.floor(x), RAIN_SHARE.length - 2);
+    const share = RAIN_SHARE[i] + (RAIN_SHARE[i + 1] - RAIN_SHARE[i]) * (x - i);
+    return Math.min(1 / share, MAX_RAIN_GAIN);
+  }
+
   addGui(gui: GUI) {
     const folder = gui.addFolder('Clouds');
     folder.add(this.params, 'show');
@@ -94,7 +114,7 @@ export class Clouds {
       this.size,
       p.layers,
       spacing,
-      0, // pad to the struct's 40 bytes
+      this.debug,
     ]));
   }
 

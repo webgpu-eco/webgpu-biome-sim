@@ -55,6 +55,8 @@ export class ErosionSim {
   wetTex!: GPUTexture;       // EMA of water depth, persists across frames
   stateCur = 0;
   fluxCur = 0;
+  cloudRain = 0; // 1 = rain only under clouds (see rain() in erosion.wgsl)
+  rainGain = 1;  // scales the rain under clouds so the map average stays rainRate
 
   heightfieldUniforms!: GPUBuffer;
   heightfieldPipeline!: GPUComputePipeline;
@@ -82,6 +84,7 @@ export class ErosionSim {
     height: GPUTexture,
     moisture: GPUTexture,
     snowWater = device.createTexture({ size: [GRID, GRID], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING }),
+    clouds = device.createBuffer({ size: 40, usage: GPUBufferUsage.UNIFORM }),
   ) {
     this.height = height;
     this.moisture = moisture;
@@ -206,6 +209,7 @@ export class ErosionSim {
         { binding: 1, resource: this.stateTex[i].createView() },
         { binding: 2, resource: this.stateTex[1-i].createView() },
         { binding: 7, resource: snowWater.createView() },
+        { binding: 8, resource: { buffer: clouds } },
       ],
     }));
 
@@ -376,6 +380,8 @@ export class ErosionSim {
       this.seed,
       this.sim.baseline,
       this.sim.creep,
+      this.cloudRain,
+      this.rainGain,
     ]));
 
     for (let i = 0; i < this.sim.stepsPerFrame; i++) {
