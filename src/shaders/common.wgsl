@@ -249,6 +249,25 @@ fn rainShare(world: vec2f, c: CloudParams) -> f32 {
   return smoothstep(0.0, 0.3, cloudDensity(world, c, 0.0));
 }
 
+const CLOUD_SHADOW = 0.85; // share of the direct sun a full cloud takes away
+const CLOUD_SHADOW_REACH = 30.0; // furthest a shadow lies from its cloud, world units
+const CLOUD_SKY_DIM = 0.7; // light from the sky left in the darkest shadow; clouds block some of that too
+
+// How much direct sun reaches a point through the clouds: 1 under clear sky. Looks up the
+// cloud where the line toward the sun crosses the middle of the stack, so the shadow lies
+// off to the side of its cloud, further when the sun is low.
+fn cloudShadow(world: vec3f, c: CloudParams, sunDir: vec3f) -> f32 {
+  let cloudY = c.height + 0.5 * (c.layers - 1.0) * c.spacing;
+  let t = (cloudY - world.y) / max(sunDir.y, 0.05);
+  // Capped: the winter sun would put the shadow 70 units away, past where the cloud
+  // layer fades out, and most of the map would get none.
+  let toCloud = sunDir.xz * t;
+  let reach = length(toCloud);
+  let density = cloudDensity(world.xz + toCloud * min(1.0, CLOUD_SHADOW_REACH / max(reach, 1e-3)), c, 0.0);
+  // thin clouds (low alpha) cast a faint shadow
+  return 1.0 - CLOUD_SHADOW * density * c.alpha;
+}
+
 // Colors of the rain map view, far from anything in the scene so they stand out:
 // the clouds, the drops, and the ground the erosion sim is adding rain to.
 const DEBUG_CLOUD = vec3f(1.0, 0.0, 1.0);

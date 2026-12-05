@@ -27,7 +27,7 @@ struct VSOut {
 @group(0) @binding(12) var<uniform> toon: Toon;
 // r sun visibility, g ambient occlusion, b curvature (from features)
 @group(0) @binding(13) var featureTex: texture_2d<f32>;
-@group(0) @binding(14) var<uniform> clouds: CloudParams; // for the rain map view
+@group(0) @binding(14) var<uniform> clouds: CloudParams; // cloud shadows, and the rain map view
 @group(0) @binding(15) var waterTex: texture_2d<f32>; // water depth from the erosion sim, height units
 
 // debug flower species
@@ -75,11 +75,12 @@ fn biomeColor(h: f32, m: f32, slope: f32, world: vec3f, snowDepth: f32) -> vec3f
   return mix(c, snow, cover);
 }
 
-fn waterColor(world: vec3f) -> vec3f {
+// cloudVis: direct sun left under the clouds, from cloudShadow()
+fn waterColor(world: vec3f, cloudVis: f32) -> vec3f {
   let view = normalize(cam.pos - world);
   let glint = pow(max(dot(reflect(-SUN_DIR, vec3f(0.0, 1.0, 0.0)), view), 0.0), 80.0);
-  let water = mix(vec3f(0.02, 0.22, 0.38), sky.color * 0.8, 0.15) + glint * 0.6;
-  return shade(water, vec3f(0.0, 1.0, 0.0), world, cam.pos, sky, climate.sunDir);
+  let water = mix(vec3f(0.02, 0.22, 0.38), sky.color * 0.8, 0.15) + glint * 0.6 * cloudVis;
+  return shade(water * mix(CLOUD_SKY_DIM, 1.0, cloudVis), vec3f(0.0, 1.0, 0.0), world, cam.pos, sky, climate.sunDir);
 }
 
 @fragment
@@ -98,8 +99,11 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   if (draw.view == 0u) {
     // the surface's own height, so the waterline cuts across cells instead of following their edges
     let surface = in.world.y / HEIGHT_SCALE;
+    // direct sun left under the clouds, and the dimmer sky light that goes with it
+    let cloudVis = cloudShadow(in.world, clouds, climate.sunDir);
+    let skyDim = mix(CLOUD_SKY_DIM, 1.0, cloudVis);
     if (surface <= WATER_LEVEL) {
-      return vec4f(gamma(waterColor(in.world)), 1.0);
+      return vec4f(gamma(waterColor(in.world, cloudVis)), 1.0);
     }
 
     let snowDepth = sampleHeight(snowTex, in.uv);
@@ -117,16 +121,16 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     if (toon.enabled != 0u) {
       // X-Toon shader: half-Lambert picks the band, distance picks the tone detail
       // tone texture carries season light color, so climate.light is NOT applied on top
-      let x = (0.5 * dot(n, climate.sunDir) + 0.5) * sunVis * mix(0.7, 1.0, ao);
+      let x = (0.5 * dot(n, climate.sunDir) + 0.5) * sunVis * cloudVis * mix(0.7, 1.0, ao);
       let d = detailDepth(distance(in.world, cam.pos), toon);
-      let lit = ground * xtoon(toneTex, toneSamp, x, d, toon);
-      let shown = mix(applyFog(lit, in.world, cam.pos, sky), waterColor(in.world), pond);
+      let lit = ground * xtoon(toneTex, toneSamp, x, d, toon) * skyDim;
+      let shown = mix(applyFog(lit, in.world, cam.pos, sky), waterColor(in.world, cloudVis), pond);
       return vec4f(gamma(shown), 1.0);
     }
 
-    let diffuse = max(dot(n, climate.sunDir), 0.0) * SUN_COLOR * sunVis;
-    let lit = ground * climate.light * (diffuse + ambientLight(n, sky) * ao);
-    let shown = mix(applyFog(lit, in.world, cam.pos, sky), waterColor(in.world), pond);
+    let diffuse = max(dot(n, climate.sunDir), 0.0) * SUN_COLOR * sunVis * cloudVis;
+    let lit = ground * climate.light * (diffuse + ambientLight(n, sky) * ao * skyDim);
+    let shown = mix(applyFog(lit, in.world, cam.pos, sky), waterColor(in.world, cloudVis), pond);
     return vec4f(gamma(shown), 1.0);
   }
 
@@ -189,6 +193,10 @@ fn fs(in: VSOut) -> @location(0) vec4f {
       if (d > 0.005) { color = vec3f(0.12, 0.45, 0.9); }
       if (d > 0.02) { color = vec3f(0.04, 0.12, 0.55); }
     }
+    case 14u: {
+      // direct sun left under the clouds: white in the open, dark in a cloud's shadow
+      color = vec3f(cloudShadow(in.world, clouds, climate.sunDir));
+    }
     default: { // basically case 8
       // young to old, brown while wilting
       let lc = lifecycle(vec2u(p), plantSeed(cell.a), sim.lifespan);
@@ -200,8 +208,8 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     }
   }
 
-  if (draw.view >= 9u && draw.view <= 11u) {
-    return vec4f(gamma(color), 1.0); // feature maps show the raw values
+  if ((draw.view >= 9u && draw.view <= 11u) || draw.view == 14u) {
+    return vec4f(gamma(color), 1.0); // feature maps and the cloud shadow show the raw values
   }
 
   let light = 0.55 + 0.45 * max(dot(n, climate.sunDir), 0.0);
