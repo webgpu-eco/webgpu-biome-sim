@@ -20,6 +20,7 @@ export class ErosionSim {
   static readonly PASS_NAMES = ['rain', 'flux', 'water', 'erodeDeposit', 'transport', 'thermal', 'export'];
   readonly height: GPUTexture;   // shared output, written by export()
   readonly moisture: GPUTexture; // shared output: height/noise baseline + wetTex, written by export()
+  readonly water: GPUTexture;    // output: water depth per cell in height units, written by export()
 
   bench?: PassTimer;
   probe?: MassProbe;     // ?probe: logs grid totals once a second (see erosion_probe.ts)
@@ -88,6 +89,11 @@ export class ErosionSim {
   ) {
     this.height = height;
     this.moisture = moisture;
+    this.water = device.createTexture({
+      size: [GRID, GRID],
+      format: 'r32float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING,
+    });
 
     // &steps=N overrides stepsPerFrame; a bench run uses it to keep the GPU busy.
     const steps = new URLSearchParams(location.search).get('steps');
@@ -199,6 +205,7 @@ export class ErosionSim {
         { binding: 2, resource: this.wetTex.createView() },
         { binding: 3, resource: {buffer: this.simUniforms } },
         { binding: 4, resource: moisture.createView() },
+        { binding: 5, resource: this.water.createView() },
       ],
     }));
 

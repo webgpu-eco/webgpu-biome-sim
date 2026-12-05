@@ -17,6 +17,7 @@ struct DrawArgs {
 @group(0) @binding(6) var<uniform> anim: Anim;
 @group(0) @binding(7) var<uniform> sim: Sim;
 @group(0) @binding(8) var<uniform> climate: Climate;
+@group(0) @binding(9) var waterTex: texture_2d<f32>; // water depth from the erosion sim
 
 // stepPhase: fraction of the way to the next ecosystem step (0..1), so growth and wilting
 // move every frame instead of jumping once per step
@@ -71,6 +72,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let ground = sampleHeight(heightTex, uv);
   // the ground has sunk under water since this plant was placed: not drawn
   if (ground <= WATER_LEVEL) {
+    return;
+  }
+  // standing water deep enough to be drawn as water: the plant is under it
+  if (sampleHeight(waterTex, uv) > WATER_SHOW_FULL) {
     return;
   }
   let pos = vec3f((uv.x - 0.5) * WORLD_SIZE, ground * HEIGHT_SCALE, (uv.y - 0.5) * WORLD_SIZE);
