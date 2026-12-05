@@ -91,6 +91,7 @@ export function addStagesPanel(stages: Stages, root: GUI) {
     for (const input of stages.inputs.filter((x) => x.node === node)) {
       refreshers.push(addInput(card, input, root, refresh));
     }
+    if (node === 'Flowers') stages.flowers.addCard(card);
     if (i + 1 < NODES.length) refreshers.push(addConnector(panel, stages, node, NODES[i + 1], refresh));
   });
   refresh();

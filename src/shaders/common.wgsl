@@ -255,6 +255,12 @@ const DEBUG_CLOUD = vec3f(1.0, 0.0, 1.0);
 const DEBUG_RAIN = vec3f(1.0, 0.9, 0.0);
 const DEBUG_WET = vec3f(0.0, 0.9, 1.0);
 
+// Water depth from the erosion sim (height units) where water starts to show and where it
+// fully covers the ground. Under WATER_SHOW_MIN it is a film or a trickle down a slope,
+// not drawn.
+const WATER_SHOW_MIN = 0.006;
+const WATER_SHOW_FULL = 0.010;
+
 fn texel(uv: vec2f) -> vec2i {
   return clamp(vec2i(uv * f32(GRID)), vec2i(0), vec2i(i32(GRID) - 1));
 }

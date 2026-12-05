@@ -2,6 +2,7 @@ import type { Sky } from '../sim/sky';
 import type { Clouds } from '../sim/clouds';
 import type { Rain } from '../sim/rain';
 import type { Season } from '../sim/season';
+import type { Flowers } from '../tracks/flowers';
 
 // The stage editor's model: the stages, what each one takes in, where it comes from,
 // and whether the stage is running.
@@ -83,11 +84,13 @@ export type StageHooks = {
   erosion: { rainRate: number };
   terrain: { isLive: () => boolean; setLive: (on: boolean) => void }; // erosion sim or noise stub
   plants: { showPlants: boolean };
+  flowers: Flowers;
   running: { erosion: Omit<Switch, 'node' | 'label'>; ecosystem: Omit<Switch, 'node' | 'label'> };
 };
 
 export class Stages {
   readonly season: Season; // sim/season.ts
+  readonly flowers: Flowers; // tracks/flowers.ts
   readonly inputs: Input[];
   readonly switches: Switch[];
   // Called when any input is connected or disconnected, from here or from the main GUI.
@@ -96,6 +99,7 @@ export class Stages {
 
   constructor(h: StageHooks) {
     this.season = h.season;
+    this.flowers = h.flowers;
     // The only place the weather reads the season from.
     const season = h.season.source;
     const cover: Source = { name: 'Cloud cover', stops: ['clear', 'overcast'], cyclic: false, value: () => h.clouds.params.cover };

@@ -30,11 +30,6 @@ struct VSOut {
 @group(0) @binding(14) var<uniform> clouds: CloudParams; // for the rain map view
 @group(0) @binding(15) var waterTex: texture_2d<f32>; // water depth from the erosion sim, height units
 
-// Water depth (height units) where water starts to show and where it fully covers
-// the ground. Under WATER_SHOW_MIN it is a film or a trickle down a slope, not drawn.
-const WATER_SHOW_MIN = 0.006;
-const WATER_SHOW_FULL = 0.010;
-
 // debug flower species
 fn speciesColor(id: u32) -> vec3f {
   return flowers[min(id - 1u, MAX_SPECIES - 1u)].petalColor.rgb;

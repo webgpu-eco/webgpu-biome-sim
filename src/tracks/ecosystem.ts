@@ -132,6 +132,7 @@ export class EcosystemTrack implements Track {
   private terrainIndexCount = (GRID - 1) * (GRID - 1) * 6;
   private terrainIndexBuffer = createBuffer(B.INDEX, terrainIndices(GRID));
 
+  private flowers = new Flowers();
   private wind = new Wind();
   private sky = new Sky();
   private rain = new Rain(this.height, this.wind, this.clouds);
@@ -143,6 +144,7 @@ export class EcosystemTrack implements Track {
     erosion: this.erosion.sim,
     terrain: { isLive: () => !this.useStub, setLive: (on) => this.setTerrainLive(on) },
     plants: this.settings,
+    flowers: this.flowers,
     running: {
       erosion: { isOn: () => this.erosion.erode, set: (on) => this.erosion.setErode(on) },
       ecosystem: {
@@ -159,7 +161,6 @@ export class EcosystemTrack implements Track {
   private ground = 0;
 
   // Use per-species flower shape (created before bind groups use buffer)
-  private flowers = new Flowers();
 
   private stubPipeline = computePipeline(terrainStubWgsl);
   private stepPipeline = computePipeline(speciesWgsl + ecosystemWgsl);
@@ -192,6 +193,7 @@ export class EcosystemTrack implements Track {
     { buffer: this.animParams },
     { buffer: this.simParams },
     { buffer: this.season.uniforms },
+    this.erosion.water.createView(),
   ]);
   private terrainBindGroup = createBindGroup(this.terrainPipeline, [
     { buffer: camera.uniformBuffer },

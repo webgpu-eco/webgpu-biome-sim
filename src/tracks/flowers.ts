@@ -55,6 +55,10 @@ export class Flowers {
     species: FlowerSpecies[] = SPECIES_COLORS.slice(0, MAX_SPECIES).map(defaults);
     buffer = createBuffer(GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, FLOWER_PARAMS_BYTES * MAX_SPECIES);
     private data = new ArrayBuffer(FLOWER_PARAMS_BYTES * MAX_SPECIES);
+    private folder?: GUI; // the per-species sliders, refreshed when the stages card changes them
+
+    // Stages card: one slider sets every species at once.
+    private all = { stemHeight: 1, petalSize: 1, petalCount: 6 };
 
     constructor() {
         this.upload();
@@ -62,6 +66,7 @@ export class Flowers {
 
     addGui(gui: GUI) {
         const root = gui.addFolder('Flowers');
+        this.folder = root;
         this.species.forEach((f, i) => {
             const s = root.addFolder(`Species ${i + 1}`).close();
             s.add(f, 'stem');
@@ -86,6 +91,24 @@ export class Flowers {
         });
 
         root.onChange(() => this.upload());
+    }
+
+    // Flowers card in the stages panel
+    addCard(card: GUI) {
+        const base = defaults([]);
+        const apply = () => {
+            for (const f of this.species) {
+                f.stemHeight = this.all.stemHeight;
+                f.petalLength = base.petalLength * this.all.petalSize;
+                f.petalWidth = base.petalWidth * this.all.petalSize;
+                f.petalCount = this.all.petalCount;
+            }
+            this.upload();
+            this.folder?.controllersRecursive().forEach((c) => c.updateDisplay());
+        };
+        card.add(this.all, 'stemHeight', 0.2, 2).name('stem height').onChange(apply);
+        card.add(this.all, 'petalSize', 0.3, 2).name('petal size').onChange(apply);
+        card.add(this.all, 'petalCount', 1, FLOWER_BUDGET.MAX_PETALS, 1).name('petal count').onChange(apply);
     }
 
     // field order and offsets (recall FlowerParams struct in common)
