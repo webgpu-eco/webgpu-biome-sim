@@ -12,8 +12,8 @@ struct PlantInstance {
   species: u32,
   rotation: f32,
   size: f32, // growth, viability, wilt shrink cull fade affects draw scale
-  open: f32, // 0 -> 1: budding -> fully opened
-  wilt: f32 // 0 -> 1: healthy -> dying
+  openWilt: u32, // pack2x16unorm of open (0 -> 1: budding -> fully opened) and wilt (0 -> 1: healthy -> dying)
+  sun: f32 // direct sun left under the clouds, from cloudShadow()
 }
 
 // One wind for flowers, clouds and rain, see sim/wind.ts.

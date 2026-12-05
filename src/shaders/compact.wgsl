@@ -18,6 +18,7 @@ struct DrawArgs {
 @group(0) @binding(7) var<uniform> sim: Sim;
 @group(0) @binding(8) var<uniform> climate: Climate;
 @group(0) @binding(9) var waterTex: texture_2d<f32>; // water depth from the erosion sim
+@group(0) @binding(10) var<uniform> clouds: CloudParams; // cloud shadows
 
 // stepPhase: fraction of the way to the next ecosystem step (0..1), so growth and wilting
 // move every frame instead of jumping once per step
@@ -124,5 +125,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 
   let slot = atomicAdd(&draw.instanceCount, 1u);
 
-  instances[slot] = PlantInstance(pos, cell.r, rnd.z * 6.2831853, size * fade, open, wilt);
+  // Once per plant, at the root, so it is shaded like the ground it stands on. In the
+  // vertex shader this ran for every one of a flower's vertices.
+  let sun = cloudShadow(pos, clouds, climate.sunDir);
+
+  instances[slot] = PlantInstance(pos, cell.r, rnd.z * 6.2831853, size * fade, pack2x16unorm(vec2f(open, wilt)), sun);
 }

@@ -12,7 +12,7 @@ struct VSOut {
   @location(4) @interpolate(flat) part: u32, // which part of plant
   @location(5) @interpolate(flat) variation: f32, // random val per petal
   @location(6) wilt: f32,
-  @location(7) @interpolate(flat) sun: f32, // direct sun left under the clouds, from cloudShadow()
+  @location(7) @interpolate(flat) sun: f32, // direct sun left under the clouds, worked out per plant in compact.wgsl
 }
 
 @group(0) @binding(0) var<uniform> cam: Camera;
@@ -21,7 +21,6 @@ struct VSOut {
 @group(0) @binding(3) var<uniform> wind: Wind;
 @group(0) @binding(4) var<uniform> sky: Sky;
 @group(0) @binding(5) var<uniform> climate: Climate;
-@group(0) @binding(6) var<uniform> clouds: CloudParams; // cloud shadows
 
 const PI = 3.14159265;
 const TAU = 6.2831853;
@@ -259,8 +258,9 @@ fn arc(height: f32, angle: f32) -> vec3f {
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOut {
   let inst = instances[ii];
   let pv = decode(vi);
-  let open = inst.open;
-  let wilt = inst.wilt;
+  let openWilt = unpack2x16unorm(inst.openWilt);
+  let open = openWilt.x;
+  let wilt = openWilt.y;
   let size = inst.size; // already includes growth, viability, wilt shrink and cull fade
 
   // wilting wil change local copy of species shape
@@ -307,8 +307,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOut
   out.part = pv.kind;
   out.variation = rand3(vec3u(bitcast<u32>(inst.rotation), pv.index, 0x51u)).x;
   out.wilt = wilt;
-  // at the root, so a plant is shaded like the ground it stands on
-  out.sun = cloudShadow(inst.pos, clouds, climate.sunDir);
+  out.sun = inst.sun;
   out.clip = cam.viewProj * vec4f(out.world, 1.0);
   return out;
 }

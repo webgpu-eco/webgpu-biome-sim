@@ -192,6 +192,7 @@ export class EcosystemTrack implements Track {
     { buffer: this.simParams },
     { buffer: this.season.uniforms },
     this.erosion.water.createView(),
+    { buffer: this.clouds.uniforms },
   ]);
   private terrainBindGroup = createBindGroup(this.terrainPipeline, [
     { buffer: camera.uniformBuffer },
@@ -220,7 +221,6 @@ export class EcosystemTrack implements Track {
       { buffer: this.wind.uniforms },
       { buffer: this.sky.uniforms },
       { buffer: this.season.uniforms },
-      { buffer: this.clouds.uniforms },
     ]
   );
 
