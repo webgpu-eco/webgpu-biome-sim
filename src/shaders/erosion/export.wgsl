@@ -32,7 +32,11 @@ struct SimParams {
 @group(0) @binding(2) var wet: texture_storage_2d<r32float, read_write>;   // EMA state
 @group(0) @binding(3) var<uniform> sim: SimParams;
 @group(0) @binding(4) var moistureOut: texture_storage_2d<r32float, write>; // what the ecosystem reads
-@group(0) @binding(5) var water: texture_storage_2d<r32float, write>;       // water depth, for drawing
+// Water depth for drawing, also a running average: the depth at a shore wavers every step,
+// and drawn as it is the shoreline shakes.
+@group(0) @binding(5) var water: texture_storage_2d<r32float, read_write>;
+
+const WATER_TAU = 4.0; // sim seconds for the drawn water to follow the sim's, about 0.7 s on screen
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -59,5 +63,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = clamp(sim.baseline * base + ema, 0, 1);
   textureStore(moistureOut, id.xy, vec4f(m, 0, 0, 0));
 
-  textureStore(water, id.xy, vec4f(cell.g, 0, 0, 0));
+  let kWater = 1.0 - exp(-sim.frameDt / WATER_TAU);
+  let depth = mix(textureLoad(water, id.xy).r, cell.g, kWater);
+  textureStore(water, id.xy, vec4f(depth, 0, 0, 0));
 }
