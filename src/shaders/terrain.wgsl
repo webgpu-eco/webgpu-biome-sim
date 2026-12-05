@@ -32,8 +32,8 @@ struct VSOut {
 
 // Water depth (height units) where water starts to show and where it fully covers
 // the ground. Under WATER_SHOW_MIN it is a film or a trickle down a slope, not drawn.
-const WATER_SHOW_MIN = 0.004;
-const WATER_SHOW_FULL = 0.015;
+const WATER_SHOW_MIN = 0.006;
+const WATER_SHOW_FULL = 0.010;
 
 // debug flower species
 fn speciesColor(id: u32) -> vec3f {
@@ -83,7 +83,7 @@ fn biomeColor(h: f32, m: f32, slope: f32, world: vec3f, snowDepth: f32) -> vec3f
 fn waterColor(world: vec3f) -> vec3f {
   let view = normalize(cam.pos - world);
   let glint = pow(max(dot(reflect(-SUN_DIR, vec3f(0.0, 1.0, 0.0)), view), 0.0), 80.0);
-  let water = mix(vec3f(0.08, 0.3, 0.45), sky.color * 0.8, 0.35) + glint * 0.6;
+  let water = mix(vec3f(0.02, 0.22, 0.38), sky.color * 0.8, 0.15) + glint * 0.6;
   return shade(water, vec3f(0.0, 1.0, 0.0), world, cam.pos, sky, climate.sunDir);
 }
 
