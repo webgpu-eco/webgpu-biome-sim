@@ -93,7 +93,8 @@ export class Flowers {
         root.onChange(() => this.upload());
     }
 
-    // Flowers card in the stages panel
+    // Flowers card in the stages panel. Returns each slider with the per-species
+    // properties it sets, so the panel can point at them in the main GUI.
     addCard(card: GUI) {
         const base = defaults([]);
         const apply = () => {
@@ -106,9 +107,11 @@ export class Flowers {
             this.upload();
             this.folder?.controllersRecursive().forEach((c) => c.updateDisplay());
         };
-        card.add(this.all, 'stemHeight', 0.2, 2).name('stem height').onChange(apply);
-        card.add(this.all, 'petalSize', 0.3, 2).name('petal size').onChange(apply);
-        card.add(this.all, 'petalCount', 1, FLOWER_BUDGET.MAX_PETALS, 1).name('petal count').onChange(apply);
+        return [
+            { slider: card.add(this.all, 'stemHeight', 0.2, 2).name('stem height').onChange(apply), sets: ['stemHeight'] },
+            { slider: card.add(this.all, 'petalSize', 0.3, 2).name('petal size').onChange(apply), sets: ['petalLength', 'petalWidth'] },
+            { slider: card.add(this.all, 'petalCount', 1, FLOWER_BUDGET.MAX_PETALS, 1).name('petal count').onChange(apply), sets: ['petalCount'] },
+        ];
     }
 
     // field order and offsets (recall FlowerParams struct in common)
