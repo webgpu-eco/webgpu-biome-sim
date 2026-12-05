@@ -37,5 +37,9 @@ fn fs_main(in: VSOut) -> @location(0) vec4f {
   let color = mix(vec3f(0.78, 0.81, 0.86), vec3f(1.0), in.t);
   // Chosen so N stacked layers at full density composite to clouds.alpha.
   let layerAlpha = 1.0 - pow(1.0 - clouds.alpha, 1.0 / clouds.layers);
+  if (clouds.debug > 0.5) {
+    // Rain map view: thin enough to see the ground through.
+    return vec4f(DEBUG_CLOUD, density * 0.3);
+  }
   return vec4f(color, density * layerAlpha);
 }

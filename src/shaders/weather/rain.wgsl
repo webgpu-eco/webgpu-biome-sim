@@ -47,7 +47,7 @@ fn vs_main(@builtin(instance_index) i: u32, @builtin(vertex_index) v: u32) -> VS
   // It fell out of the cloud above where it started, which is upwind of where it lands
   // by its whole drift. Fades in over the cloud's edge instead of cutting off.
   let start = xz - drift * span / (rain.speed * rate);
-  let wet = mix(1.0, smoothstep(0.0, 0.3, cloudDensity(start, clouds, 0.0)), rain.underClouds);
+  let wet = mix(1.0, rainShare(start, clouds), rain.underClouds);
   
   // Snow wanders slowly side to side on top of the wind; rain.sway is 0 for rain.
   let phase = r.z * 6.283;
@@ -58,7 +58,8 @@ fn vs_main(@builtin(instance_index) i: u32, @builtin(vertex_index) v: u32) -> VS
   let corner = vec2f(f32(v & 1u), f32(v >= 2u && v <= 4u));   // (0,0) (1,0) (0,1) (1,1) (0,1) (1,0)
   let right = normalize(cross(path, cam.pos - head));
   // Flakes come in different sizes; raindrops all stay the same.
-  let size = mix(1.0, mix(0.6, 1.4, r2.x), rain.snow);
+  // Three times as big in the rain map view, so single drops can be picked out.
+  let size = mix(1.0, mix(0.6, 1.4, r2.x), rain.snow) * select(1.0, 3.0, clouds.debug > 0.5);
   let pos = head + (right * (corner.x - 0.5) * rain.width - path * corner.y * rain.length) * size;
 
   var out: VSOut;
@@ -83,5 +84,9 @@ fn fs_main(in: VSOut) -> @location(0) vec4f {
 
   let blendColor = mix(rainColor, snowColor, rain.snow);
   let a = mix(rainA, snowA * rain.alpha, rain.snow);
+  if (clouds.debug > 0.5) {
+    // Rain map view: every drop that is drawn at all, at full strength.
+    return vec4f(DEBUG_RAIN, mix(1 - in.corner.y, snowA, rain.snow));
+  }
   return vec4f(blendColor, a * in.wet);
 }
