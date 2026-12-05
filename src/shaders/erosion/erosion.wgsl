@@ -56,6 +56,11 @@ fn rain(@builtin(global_invocation_id) id: vec3u) {
   textureStore(stateOut, id.xy, cell);
 }
 
+// Share of the flow lost per sim second in deep water, so a wave in a lake dies out in a
+// few sim seconds. Shallow water is left alone: with friction everywhere the runoff slows
+// down and erosion drops by about 40%.
+const FLUX_FRICTION = 0.4;
+
 @compute @workgroup_size(8, 8)
 fn flux(@builtin(global_invocation_id) id: vec3u) {
   let dims = vec2i(textureDimensions(stateIn));
@@ -64,7 +69,10 @@ fn flux(@builtin(global_invocation_id) id: vec3u) {
 
   let me = textureLoad(stateIn, p, 0);           // me.r = b, me.g = d
   let h = me.r + me.g;           // water level
-  var f = textureLoad(fluxIn, p, 0);             // old 4 flux
+  // old 4 flux, a little of it lost to friction each step where the water is deep. Without
+  // the loss nothing ever slows the water, and a lake keeps sloshing from shore to shore.
+  let friction = FLUX_FRICTION * smoothstep(0.015, 0.03, me.g);
+  var f = textureLoad(fluxIn, p, 0) * exp(-friction * sim.dt);
 
   // Open edges: past the boundary is the sea, its surface at WATER_LEVEL, so water and its
   // sediment can leave (see water()). Past dry land it is level ground instead, so the map
