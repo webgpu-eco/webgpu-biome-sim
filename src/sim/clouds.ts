@@ -109,7 +109,8 @@ export class Clouds {
       ...this.offset,
       p.cover,
       p.scale,
-      p.alpha,
+      // Only the cloud draw and cloudShadow() read alpha, so hidden clouds cast no shadow.
+      p.show ? p.alpha : 0,
       this.height,
       this.size,
       p.layers,

@@ -11,7 +11,8 @@ struct VSOut {
   @location(3) uv: vec2f, // patch coordinates (x: bottom to tip, y: breadth)
   @location(4) @interpolate(flat) part: u32, // which part of plant
   @location(5) @interpolate(flat) variation: f32, // random val per petal
-  @location(6) wilt: f32
+  @location(6) wilt: f32,
+  @location(7) @interpolate(flat) sun: f32, // direct sun left under the clouds, from cloudShadow()
 }
 
 @group(0) @binding(0) var<uniform> cam: Camera;
@@ -20,6 +21,7 @@ struct VSOut {
 @group(0) @binding(3) var<uniform> wind: Wind;
 @group(0) @binding(4) var<uniform> sky: Sky;
 @group(0) @binding(5) var<uniform> climate: Climate;
+@group(0) @binding(6) var<uniform> clouds: CloudParams; // cloud shadows
 
 const PI = 3.14159265;
 const TAU = 6.2831853;
@@ -305,6 +307,8 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOut
   out.part = pv.kind;
   out.variation = rand3(vec3u(bitcast<u32>(inst.rotation), pv.index, 0x51u)).x;
   out.wilt = wilt;
+  // at the root, so a plant is shaded like the ground it stands on
+  out.sun = cloudShadow(inst.pos, clouds, climate.sunDir);
   out.clip = cam.viewProj * vec4f(out.world, 1.0);
   return out;
 }
@@ -329,7 +333,9 @@ fn shadePetal(in: VSOut, n: vec3f, toCamera: vec3f) -> vec3f {
   // diffuse: thin petals don't go to black
   let ndl = dot(n, climate.sunDir);
   let wrap = 0.35;
-  let diffuse = max((ndl + wrap) / (1.0 + wrap), 0.0) * SUN_COLOR;
+  let diffuse = max((ndl + wrap) / (1.0 + wrap), 0.0) * SUN_COLOR * in.sun;
+  // clouds block some of the sky light too, as on the terrain
+  let ambient = ambientLight(n, sky) * mix(CLOUD_SKY_DIM, 1.0, in.sun);
 
   // transmission
   // thin edges/tip, more "glow", veins block some light
@@ -338,7 +344,7 @@ fn shadePetal(in: VSOut, n: vec3f, toCamera: vec3f) -> vec3f {
   let towardSun = pow(max(dot(-toCamera, climate.sunDir), 0.0), 3.0);
   let transmit = (0.55 * backLit + 0.6 * towardSun) 
                   * thinness * (1.0 - 0.5 * vein);
-  let transmitted = transmit * SUN_COLOR * albedo * albedo * 1.6; // squared albedo for better glow saturation
+  let transmitted = transmit * SUN_COLOR * in.sun * albedo * albedo * 1.6; // squared albedo for better glow saturation
 
   // slight petal sheen
   let rim = pow(1.0 - max(dot(n, toCamera), 0.0), 3.0) * 0.18;
@@ -346,10 +352,10 @@ fn shadePetal(in: VSOut, n: vec3f, toCamera: vec3f) -> vec3f {
   // petal overlap areas block some light
   let occlusion = mix(0.5, 1.0, smoothstep(0.0, 0.3, u));
 
-  var color = albedo * (diffuse + ambientLight(n, sky)) * occlusion + transmitted + rim * albedo;
+  var color = albedo * (diffuse + ambient) * occlusion + transmitted + rim * albedo;
 
   // petal wilt means less transmission and duller overall
-  color = mix(color, albedo * (diffuse + ambientLight(n, sky)) * occlusion * 0.8, in.wilt);
+  color = mix(color, albedo * (diffuse + ambient) * occlusion * 0.8, in.wilt);
 
   return color;
 }
@@ -366,5 +372,9 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   if (in.part == PART_PETAL) {
     return vec4(gamma(applyFog(shadePetal(in, n, toCamera), in.world, cam.pos, sky)), 1.0);
   }
-  return vec4f(gamma(shade(in.color, n, in.world, cam.pos, sky, climate.sunDir)), 1.0);
+  // shade() from common.wgsl, with the sun and sky light dimmed under clouds
+  let diffuse = max(dot(n, climate.sunDir), 0.0) * SUN_COLOR * in.sun;
+  let ambient = ambientLight(n, sky) * mix(CLOUD_SKY_DIM, 1.0, in.sun);
+  let lit = in.color * (diffuse + ambient);
+  return vec4f(gamma(applyFog(lit, in.world, cam.pos, sky)), 1.0);
 }

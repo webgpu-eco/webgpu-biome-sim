@@ -219,7 +219,8 @@ export class EcosystemTrack implements Track {
       { buffer: this.flowers.buffer },
       { buffer: this.wind.uniforms },
       { buffer: this.sky.uniforms },
-      { buffer: this.season.uniforms }
+      { buffer: this.season.uniforms },
+      { buffer: this.clouds.uniforms },
     ]
   );
 
