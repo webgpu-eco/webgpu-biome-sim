@@ -179,17 +179,25 @@ Under a cloud:
 - sky light is reduced to 70% in the darkest shadow
 - the specular highlight on the water is reduced with the direct sunlight
 
-The `cloud shadow` view shows the fraction of direct sunlight that remains.
-
 <img src="media/weather/weather_final_cloud_shadow.gif" width="480">
 
 *Seed 1 in summer, `showPlants` off. `cloud cover` is cut from the season and set to 0.45, because the summer value of 0.25 leaves few shadows on the map.*
+
+The `cloud shadow` view shows the fraction of direct sunlight that remains.
 
 | shaded | `cloud shadow` view |
 | --- | --- |
 | <img src="media/weather/weather_final_shadow_shaded.jpg" width="360"> | <img src="media/weather/weather_final_shadow_view.jpg" width="360"> |
 
 *The same camera a few seconds apart, with `view` switched from `shaded` to `cloud shadow`.*
+
+Flowers are shaded the same way. Direct sunlight on the petals, stems and leaves and the light that passes through the petals are reduced by the same factor, and sky light is dimmed as on the terrain. The compact pass calls `cloudShadow()` once per plant, at its root, and stores the result in the `PlantInstance`, so a flower is as dark as the ground it stands on and the vertex shader does not repeat the lookup for every vertex.
+
+<img src="media/weather/weather_final_cloud_shadow_flowers.gif" width="480">
+
+*Seed 1 in spring, `cloud cover` cut from the season and set to 0.5.*
+
+Turning off `show` in the `Clouds` folder also removes the shadows: the cloud alpha is uploaded as 0 while the clouds are hidden. Rain then falls everywhere, on screen and in the sim, because it only follows the clouds while they are shown.
 
 The `Wind` folder sets one direction and strength for the whole scene: flowers bend, clouds drift and rain slants with it.
 
@@ -213,6 +221,8 @@ State is ping-ponged `rgba32float` textures holding bed height, water depth and 
 6. thermal: material on slopes steeper than the talus angle moves downhill, and soil creep moves a small amount down every slope
 7. export: writes the height, moisture and water depth maps
 
+The water passes are explicit and become unstable above a time step of `cell size / (2 sqrt(pipe coefficient))`, where the water depth develops a checkerboard pattern. The time step is clamped to 90% of this limit.
+
 Moisture is a height and noise baseline plus a running average of water depth, so the species distribution responds to where water flows. `pause erosion` freezes the terrain while rain, flow and evaporation continue. Erosion acts on a much longer time scale than the ecosystem, so the terrain is usually eroded first and then frozen.
 
 | Noise stub (`&terrain=stub`) | Eroded, 30k steps |
@@ -229,6 +239,10 @@ With closed map edges, sediment could not leave the map and basins gradually fil
 
 Lakes and ponds on land are drawn from the sim's water depth instead of only the fixed sea plane. Where there is enough water to draw, the terrain vertex is raised to the water surface and the normal is taken from that surface. Water fades in between depths of 0.006 and 0.010 and shallower water is not drawn, so thin runoff on slopes is not shown as water. Plants in cells with fully drawn water are left out of the instance list.
 
+<img src="media/erosion/erosion_final_pond_fill.gif" width="480">
+
+*Seed 1. `cloud cover` is cut from the season and set to 0.6, then 0, then 0.6 again: the pond drains when the rain stops and refills when it returns.*
+
 Two changes reduce visible noise:
 
 - the drawn depth is a running average with a time constant of 4 sim seconds (about 0.7 s at default settings). The depth at the shoreline changes every step, and drawn directly the shoreline flickered
@@ -236,17 +250,11 @@ Two changes reduce visible noise:
 
 The `water` view shows the depth in four bands.
 
-<img src="media/erosion/erosion_final_pond_fill.gif" width="480">
-
-*Seed 1. `cloud cover` is cut from the season and set to 0.6, then 0, then 0.6 again: the pond drains when the rain stops and refills when it returns.*
-
 | shaded | `water` view | with plants |
 | --- | --- | --- |
 | <img src="media/erosion/erosion_final_pond_shaded.jpg" width="240"> | <img src="media/erosion/erosion_final_pond_water_view.jpg" width="240"> | <img src="media/erosion/erosion_final_pond_flowers.jpg" width="240"> |
 
 *The same pond at about 15,600 erosion steps, with `pause erosion` on and `cloud cover` set to 0.6.*
-
-The water passes are explicit and become unstable above a time step of `cell size / (2 sqrt(pipe coefficient))`, where the water depth develops a checkerboard pattern. The time step is clamped to 90% of this limit.
 
 Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.
 
@@ -337,7 +345,7 @@ Seasons, snow, dormancy and competition together added about 0.4 ms to a 7 ms fr
 - grid 512 x 512 cells over a 100-unit world
 - height and moisture: `r32float` textures, values in [0, 1]
 - plant state: `rgba8uint` texture, r = species (0 empty), g = age, b = viability, a = plant seed in the low 4 bits and wilt steps left in the high 4 (0 healthy)
-- `PlantInstance`: 32 bytes, position, species, rotation, size, open, wilt
+- `PlantInstance`: 32 bytes, position, species, rotation, size, open and wilt packed as two 16-bit values, and the direct sunlight left under the clouds
 - `Wind`: 24-byte uniform with direction, offset, strength and time, bound by the flowers, clouds and rain
 - `Sky`: 32-byte uniform with sky color, fog density and fog start, bound by the terrain and plants and passed to `shade()`, `applyFog()` and `ambientLight()`
 - `Climate`: 48 bytes, the season's air temperature, ground colors and light tint
