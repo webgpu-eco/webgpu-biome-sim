@@ -8,6 +8,7 @@ import {
   WATER_LEVEL,
   EVENT_KINDS,
   MSAA_SAMPLES,
+  MAX_PLANT_COPIES,
 } from './layout';
 import commonWgsl from '../shaders/common.wgsl?raw';
 
@@ -18,6 +19,7 @@ const HEIGHT_SCALE = ${HEIGHT_SCALE}f;
 const WATER_LEVEL = ${WATER_LEVEL}f;
 const MAX_SPECIES = ${MAX_SPECIES}u;
 const EVENT_KINDS = ${EVENT_KINDS}u;
+const MAX_PLANT_COPIES = ${MAX_PLANT_COPIES}u;
 `;
 
 // budget: quads per flower part, see FLOWER_BUDGET_FAR

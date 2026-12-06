@@ -168,7 +168,7 @@ struct FlowerParams {
   flags: u32, 
   petalCount: u32,
   leafCount: u32,
-  _pad0: u32,
+  scale: f32,
   stemHeight: f32,
   stemRadius: f32,
   stemBend: f32,

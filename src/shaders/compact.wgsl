@@ -73,18 +73,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     return;
   }
   let rnd = rand3(vec3u(gid.xy, 1234u));
-  let uv = (vec2f(gid.xy) + 0.05 + 0.9 * rnd.xy) / f32(GRID);
-  let ground = sampleHeight(heightTex, uv);
-  // the ground has sunk under water since this plant was placed: not drawn
-  if (ground <= WATER_LEVEL) {
-    return;
-  }
-  // standing water deep enough to be drawn as water: the plant is under it
-  if (sampleHeight(waterTex, uv) > WATER_SHOW_FULL) {
-    return;
-  }
-  let pos = vec3f((uv.x - 0.5) * WORLD_SIZE, ground * HEIGHT_SCALE, (uv.y - 0.5) * WORLD_SIZE);
-
+ 
   // Lifecycle
   let lc = lifecycle(gid.xy, plantSeed(cell.a), anim.lifespan);
   let age = f32(cell.g) + anim.stepPhase;
@@ -107,33 +96,62 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   wilt = max(wilt, 1.0 - up);
 
   let viability = f32(cell.b) / 255.0;
+  let fp = flowers[min(cell.r - 1u, MAX_SPECIES - 1u)];
 
   // shrinks away over the last part of the wilt, so it is gone by the time the cell clears
-  let size = growth * (0.6 + 0.6 * viability) * (1.0 - smoothstep(0.6, 1.0, wilt));
-
-  // Cull before slot because culled plants will never be drawn
-  let fp = flowers[min(cell.r - 1u, MAX_SPECIES - 1u)];
-  let radius = fp.boundRadius * size;
-  let center = pos + vec3f(0.0, fp.boundCenterY * size, 0.0);
-  if (radius <= 0.0 || outsideFrustum(center, radius)) {
+  let size = growth * (0.6 + 0.6 * viability) * (1.0 - smoothstep(0.6, 1.0, wilt)) * fp.scale;
+  if (size <= 0.0) {
     return;
   }
 
-  let pixels = radius * cam.pixelScale / max(distance(center, cam.pos), 1e-3);
+  let openWilt = pack2x16unorm(vec2f(open, wilt));
 
-  if (pixels < CULL_PIXELS) {
-    return;
+  // in a patch: determine how many flowers are shown (1/scale^2)
+  // scale 2 => flower in 1/4 cells
+  let density = 1.0 / (fp.scale * fp.scale);
+  let copies = min(u32(floor(density + rand3(vec3u(gid.xy, 4321u)).x)), MAX_PLANT_COPIES);
+
+  for (var k = 0u; k < copies; k++) {
+    // 0th copy keeps original spot and rotation in the cell
+    let r = select(rand3(vec3u(gid.xy, 1234u + k * 8000u)), rnd, k == 0u);
+    let uv = (vec2f(gid.xy) + 0.05 + 0.9 * r.xy) / f32(GRID);
+    let ground = sampleHeight(heightTex, uv);
+
+    // ground sunk beneath water (plant not placed, not drawn)
+    if (ground <= WATER_LEVEL) {
+      continue;
+    }
+
+    // standing water deep enough (plant underneath water)
+    if (sampleHeight(waterTex, uv) > WATER_SHOW_FULL) {
+      continue;
+    }
+
+    let pos = vec3f((uv.x - 0.5) * WORLD_SIZE, ground * HEIGHT_SCALE, (uv.y - 0.5) * WORLD_SIZE);
+
+      // Cull before slot because culled plants will never be drawn
+    let radius = fp.boundRadius * size;
+    let center = pos + vec3f(0.0, fp.boundCenterY * size, 0.0);
+    if (outsideFrustum(center, radius)) {
+      continue;
+    }
+
+    let pixels = radius * cam.pixelScale / max(distance(center, cam.pos), 1e-3);
+
+    if (pixels < CULL_PIXELS) {
+      continue;
+    }
+
+    let fade = smoothstep(CULL_PIXELS, FADE_PIXELS, pixels);
+
+    let far = pixels < anim.farPixels;
+    let n = atomicAdd(&draws[u32(far)].instanceCount, 1u);
+    let slot = select(n, arrayLength(&instances) - 1u - n, far);
+
+    // Once per plant, at the root, so it is shaded like the ground it stands on. In the
+    // vertex shader this ran for every one of a flower's vertices.
+    let sun = cloudShadow(pos, clouds, climate.sunDir);
+
+    instances[slot] = PlantInstance(pos, cell.r, r.z * 6.2831853, size * fade, openWilt, sun);
   }
-
-  let fade = smoothstep(CULL_PIXELS, FADE_PIXELS, pixels);
-
-  let far = pixels < anim.farPixels;
-  let n = atomicAdd(&draws[u32(far)].instanceCount, 1u);
-  let slot = select(n, arrayLength(&instances) - 1u - n, far);
-
-  // Once per plant, at the root, so it is shaded like the ground it stands on. In the
-  // vertex shader this ran for every one of a flower's vertices.
-  let sun = cloudShadow(pos, clouds, climate.sunDir);
-
-  instances[slot] = PlantInstance(pos, cell.r, rnd.z * 6.2831853, size * fade, pack2x16unorm(vec2f(open, wilt)), sun);
 }
