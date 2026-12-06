@@ -260,6 +260,14 @@ export class EcosystemTrack implements Track {
     camera.target = vec3.create(0, 4, 0);
     camera.distance = 105;
     camera.pitch = 0.5;
+    // ?camera=low starts at walking height at the edge of a meadow on the stub terrain,
+    // looking across it, so the flower bench can be run with many flowers near
+    if (query.get('camera') === 'low') {
+      camera.walking = true;
+      camera.target = vec3.create(-44, 4, 2);
+      camera.yaw = -Math.PI / 2;
+      camera.pitch = 0.15;
+    }
 
     const s = this.settings;
     gui.add(s, 'seed', 0, 999, 1).onChange(() => (this.terrainDirty = true));

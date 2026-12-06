@@ -1,0 +1,11 @@
+setup,note,median,p10,p90
+spawn 0.2 one level,2723 near 0 far,0.575,0.564,0.591
+spawn 0.2 near and far,1090 near 1633 far,0.482,0.473,0.497
+spawn 0.5 one level,6742 near 0 far,0.929,0.916,1.202
+spawn 0.5 near and far,2679 near 4063 far,0.7,0.691,0.976
+spawn 1 one level,13545 near 0 far,1.734,1.476,1.782
+spawn 1 near and far,5171 near 8374 far,1.017,0.996,1.309
+spawn 2 one level,27549 near 0 far,2.868,2.595,3.214
+spawn 2 near and far,10724 near 16825 far,1.645,1.62,1.981
+spawn 3.3 one level,45192 near 0 far,4.27,3.978,4.639
+spawn 3.3 near and far,17664 near 27528 far,2.66,2.403,2.743
