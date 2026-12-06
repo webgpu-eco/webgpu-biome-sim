@@ -414,11 +414,16 @@ export class EcosystemTrack implements Track {
   }
 
   // Stages panel: swap the terrain between the erosion sim and the noise stub while running.
-  // Going back to the sim needs nothing else: it kept its state and exports it every frame.
+  // Going back to the sim needs nothing else: it kept its state and exports it every frame,
+  // so its water fades back in.
   private setTerrainLive(live: boolean) {
     this.useStub = !live;
-    if (live) this.erosion.seed = this.settings.seed;
-    else this.stubDirty = true;
+    if (live) {
+      this.erosion.seed = this.settings.seed;
+    } else {
+      this.stubDirty = true;
+      this.erosion.clearWater(); // the sim stops exporting, so its last lake would stay
+    }
   }
 
   private writeStub(encoder: GPUCommandEncoder) {
