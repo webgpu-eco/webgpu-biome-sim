@@ -36,9 +36,16 @@ const track = tracks[trackName]();
 await track.init(gui);
 
 // ?renderbench runs the loop as fast as it can, see sim/render_bench.ts.
-const nextFrame: (f: FrameRequestCallback) => void = renderBenchOn()
+const unpaced = renderBenchOn();
+const nextFrame: (f: FrameRequestCallback) => void = unpaced
   ? (f) => setTimeout(() => f(performance.now()), 0)
   : (f) => requestAnimationFrame(f);
+// Unpaced, a frame that takes the GPU longer than the loop takes to submit one would
+// queue up without end, so the loop holds while this many frames are still unfinished.
+// Frames the GPU finishes faster than that stay under the limit and run as before.
+const MAX_QUEUED = 2;
+let queued = 0;
+let held = false;
 
 let last = performance.now();
 function frame(now: number) {
@@ -52,7 +59,17 @@ function frame(now: number) {
   device.queue.submit([encoder.finish()]);
 
   stats.end();
-  nextFrame(frame);
+  if (!unpaced) return nextFrame(frame);
+  queued++;
+  device.queue.onSubmittedWorkDone().then(() => {
+    queued--;
+    if (held) {
+      held = false;
+      nextFrame(frame);
+    }
+  });
+  if (queued >= MAX_QUEUED) held = true;
+  else nextFrame(frame);
 }
 
 nextFrame(frame);
