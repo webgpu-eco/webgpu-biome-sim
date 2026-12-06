@@ -21,6 +21,7 @@ struct SimParams {
   creep: f32,       // soil creep: how fast material moves down any slope, however gentle
   cloudRain: f32,   // 1 = rain only under clouds, 0 = evenly
   rainGain: f32,    // scales rain under clouds so the map average stays rainRate
+  rootHold: f32,    // share of the pickup that a full cover of plants stops
 }
 
 @group(0) @binding(0) var<uniform> sim: SimParams;
@@ -39,18 +40,21 @@ struct SimParams {
 // same cloud field as the drawn clouds and rain (sim/clouds.ts)
 @group(0) @binding(8) var<uniform> clouds: CloudParams;
 
+// the ecosystem's plant map (STATE_FORMAT in core/layout.ts), empty by default
+@group(0) @binding(9) var plants: texture_2d<u32>;
+
+const ROOT_FULL = 3.0; // root strength in the 3x3 cells around a cell that counts as full cover
+
 @compute @workgroup_size(8, 8)
 fn rain(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(stateIn);
   if (id.x >= dims.x || id.y >= dims.y) { return; }
 
-  // Same fade at the cloud edge as the drawn rain (rain.wgsl), but sampled straight
-  // overhead: the drawn drops land downwind by the wind drift, the water here does not.
-  let world = (vec2f(id.xy) + 0.5) / f32(GRID) * WORLD_SIZE - WORLD_SIZE / 2;
-  let factor = mix(1, rainShare(world, clouds) * sim.rainGain, sim.cloudRain);
+  // Same fade at the cloud edge as the drawn rain (rain.wgsl).
+  let factor = rainFactor(id.xy, clouds, sim.cloudRain, sim.rainGain);
 
-  // Snow still stores rain evenly, clouds or not, so under a clear sky it can take back
-  // water that never fell here; the max() keeps the depth from going negative.
+  // The snow pass scales by the same factor, so it never holds back more than fell here;
+  // the max() only guards against rounding.
   var cell = textureLoad(stateIn, id.xy, 0);
   cell.g = max(cell.g + (sim.rainRate * factor + textureLoad(snowWater, id.xy, 0).r) * sim.dt, 0.0);
   textureStore(stateOut, id.xy, cell);
@@ -236,11 +240,23 @@ fn erodeDeposit(@builtin(global_invocation_id) id: vec3u) {
   let depthFactor = clamp(me.g / sim.maxDepth, 0.0, 1.0);
   let c = sim.Kc * sinAlpha * speed * depthFactor;
 
+  // Roots: plants on and next to a cell slow how fast water picks its soil up. A single
+  // plant only holds a little, so one flower does not leave a pedestal.
+  var roots = 0.0;
+  if (sim.rootHold > 0.0) {
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        roots += rootHold(textureLoad(plants, clamp(p + vec2i(dx, dy), vec2i(0), dims - 1), 0));
+      }
+    }
+  }
+  let held = sim.rootHold * min(roots / ROOT_FULL, 1.0);
+
   var b = me.r;
   var s = me.b;
   var delta = 0.0;
   if (c > s) {
-    delta = sim.Ks * (c - s) * sim.dt;
+    delta = sim.Ks * (1.0 - held) * (c - s) * sim.dt;
     delta = min(delta, b);
     b -= delta;
     s += delta;

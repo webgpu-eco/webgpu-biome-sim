@@ -16,6 +16,11 @@ struct PlantInstance {
   sun: f32 // direct sun left under the clouds, from cloudShadow()
 }
 
+struct Draw {
+  view: u32,    // terrain view, 0 is shaded
+  tintFar: u32, // 1 colors the far flowers so the detail levels can be seen
+}
+
 // One wind for flowers, clouds and rain, see sim/wind.ts.
 struct Wind {
   dir: vec2f,     // unit, world xz, the way it blows
@@ -138,6 +143,17 @@ fn lifecycle(cell: vec2u, seed: u32, lifespan: u32) -> Lifecycle {
   return lc;
 }
 
+// how firmly a plant's roots hold its cell against running water, 0..1
+// more for a healthier plant, fading over its last 3 wilt steps, kept through dormancy
+fn rootHold(cell: vec4u) -> f32 {
+  if (cell.r == 0u) {
+    return 0.0;
+  }
+  let left = wiltLeft(cell.a);
+  let fade = select(1.0, min(f32(left) / 3.0, 1.0), left > 0u);
+  return (0.5 + 0.5 * f32(cell.b) / 255.0) * fade;
+}
+
 // Keep this for any shaders not yet bound to Climate!
 // anything lit by sun uses climate.sunDir, which follows seasonal cycling
 const SUN_DIR = vec3f(0.645, 0.591, 0.484);
@@ -247,6 +263,16 @@ fn cloudDensity(world: vec2f, c: CloudParams, bias: f32) -> f32 {
 // cloud, fading over the cloud's edge. The drawn rain and the erosion sim both use this.
 fn rainShare(world: vec2f, c: CloudParams) -> f32 {
   return smoothstep(0.0, 0.3, cloudDensity(world, c, 0.0));
+}
+
+// Rain reaching a grid cell as a multiple of the rain rate. Sampled straight overhead:
+// the drawn drops land downwind by the wind drift, the water and the snow do not.
+fn rainFactor(cell: vec2u, c: CloudParams, cloudRain: f32, gain: f32) -> f32 {
+  if (cloudRain == 0.0) {
+    return 1.0;
+  }
+  let world = (vec2f(cell) + 0.5) / f32(GRID) * WORLD_SIZE - WORLD_SIZE / 2;
+  return mix(1.0, rainShare(world, c) * gain, cloudRain);
 }
 
 const CLOUD_SHADOW = 0.85; // share of the direct sun a full cloud takes away

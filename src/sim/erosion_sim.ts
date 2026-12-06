@@ -1,6 +1,6 @@
 import type { GUI, Controller } from 'lil-gui';
 import { device } from '../core/device';
-import { GRID, WORLD_SIZE } from '../core/layout';
+import { GRID, GRIDS, WORLD_SIZE, STATE_FORMAT } from '../core/layout';
 import { PassTimer } from './erosion_bench';
 import { MassProbe } from './erosion_probe';
 import { shaderModule } from '../core/gpu';
@@ -10,6 +10,10 @@ import heightfieldSrc from '../shaders/erosion/heightfield.wgsl?raw';
 import exportSrc from '../shaders/erosion/export.wgsl?raw';
 
 const cellSize = WORLD_SIZE / GRID;
+// talus and creep are set for the cells of the default grid. On a finer grid these keep
+// the same slope limit and the same smoothing in world units.
+const TALUS_SCALE = GRIDS[0] / GRID;
+const CREEP_SCALE = (GRID / GRIDS[0]) ** 2;
 
 // Hydraulic + thermal erosion on a GRID x GRID heightfield (Mei et al. 2007,
 // Jako & Toth 2011). Owns its internal state textures; each frame() runs
@@ -46,6 +50,7 @@ export class ErosionSim {
     Kt: 0.05,
     talus: 0.025,    // height units; heights are in [0,1], so 0.025 is about 66 deg at 18x height scale
     creep: 0.002,    // soil creep on every slope; 0 lets water erosion steepen all land to the talus angle
+    rootHold: 0.7,   // 0 = plants do not slow erosion; only used when a plant map is passed in
     moistureTau: 2.0, // time constant for moisture to follow water depth (see export.wgsl)
     baseline: 0.75,   // weight of the height/noise moisture baseline; 0 = water only
   };
@@ -58,6 +63,7 @@ export class ErosionSim {
   fluxCur = 0;
   cloudRain = 0; // 1 = rain only under clouds (see rain() in erosion.wgsl)
   rainGain = 1;  // scales the rain under clouds so the map average stays rainRate
+  private rooted: boolean; // a plant map was passed in
 
   heightfieldUniforms!: GPUBuffer;
   heightfieldPipeline!: GPUComputePipeline;
@@ -81,12 +87,16 @@ export class ErosionSim {
   exportBindGroups!: GPUBindGroup[];
 
   // snowWater: see rain() in erosion.wgsl, all zero by default
+  // plants: the ecosystem's plant map, see erodeDeposit(); without one roots hold nothing
   constructor(
     height: GPUTexture,
     moisture: GPUTexture,
     snowWater = device.createTexture({ size: [GRID, GRID], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING }),
     clouds = device.createBuffer({ size: 40, usage: GPUBufferUsage.UNIFORM }),
+    plants?: GPUTexture,
   ) {
+    this.rooted = plants !== undefined;
+    plants ??= device.createTexture({ size: [GRID, GRID], format: STATE_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING });
     this.height = height;
     this.moisture = moisture;
     this.water = device.createTexture({
@@ -130,10 +140,10 @@ export class ErosionSim {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
-    // SimParams in erosion.wgsl and export.wgsl: 18 f32 = 72 bytes, rounded up
-    // to 80 so there is room for 2 more. Grow in 16-byte steps after that.
+    // SimParams in erosion.wgsl: 21 f32 = 84 bytes, rounded up to 96 so there is
+    // room for 3 more. Grow in 16-byte steps after that.
     this.simUniforms = device.createBuffer({
-      size: 80,
+      size: 96,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
@@ -243,6 +253,7 @@ export class ErosionSim {
         { binding: 1, resource: this.stateTex[i].createView() },
         { binding: 2, resource: this.stateTex[1-i].createView() },
         { binding: 6, resource: this.velocityTex.createView() },
+        { binding: 9, resource: plants.createView() },
       ],
     }));
 
@@ -298,6 +309,7 @@ export class ErosionSim {
     hydraulic.add(this.sim, 'Kd', 0, 1.0).name('drop rate (Kd)');
     hydraulic.add(this.sim, 'minSlope', 0.01, 0.1).name('min slope');
     hydraulic.add(this.sim, 'maxDepth', 0.001, 0.05).name('full-strength depth');
+    if (this.rooted) hydraulic.add(this.sim, 'rootHold', 0, 1).name('root hold');
 
     const thermal = simFolder.addFolder('Thermal erosion').close();
     thermal.add(this.sim, 'Kt', 0, 1).name('slide rate (Kt)');
@@ -381,14 +393,15 @@ export class ErosionSim {
       this.sim.Kt,
       this.sim.minSlope,
       this.sim.maxDepth,
-      this.sim.talus,
+      this.sim.talus * TALUS_SCALE,
       this.sim.moistureTau,
       dt * this.sim.stepsPerFrame,
       this.seed,
       this.sim.baseline,
-      this.sim.creep,
+      this.sim.creep * CREEP_SCALE,
       this.cloudRain,
       this.rainGain,
+      this.rooted ? this.sim.rootHold : 0,
     ]));
 
     for (let i = 0; i < this.sim.stepsPerFrame; i++) {

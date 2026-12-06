@@ -1,10 +1,6 @@
 // Heightfield draw. View 0 is the shaded biome look, the rest are debug maps.
 // Needs species.wgsl.
 
-struct Draw {
-  view: u32,
-}
-
 struct VSOut {
   @builtin(position) clip: vec4f,
   @location(0) world: vec3f,

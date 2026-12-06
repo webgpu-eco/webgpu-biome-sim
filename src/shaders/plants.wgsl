@@ -21,6 +21,7 @@ struct VSOut {
 @group(0) @binding(3) var<uniform> wind: Wind;
 @group(0) @binding(4) var<uniform> sky: Sky;
 @group(0) @binding(5) var<uniform> climate: Climate;
+@group(0) @binding(6) var<uniform> draw: Draw;
 
 const PI = 3.14159265;
 const TAU = 6.2831853;
@@ -256,7 +257,8 @@ fn arc(height: f32, angle: f32) -> vec3f {
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOut {
-  let inst = instances[ii];
+  // FAR is set per pipeline: the far list runs back from the end of the buffer (compact.wgsl)
+  let inst = instances[select(ii, arrayLength(&instances) - 1u - ii, FAR)];
   let pv = decode(vi);
   let openWilt = unpack2x16unorm(inst.openWilt);
   let open = openWilt.x;
@@ -303,6 +305,9 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOut
   let brown = smoothstep(0.15, 0.85, wilt) * select(0.6, 0.9, pv.kind == PART_PETAL)
   ;
   out.color = mix(partColor(fp, pv.kind), WILT_BROWN, brown);
+  if (draw.tintFar != 0u && FAR) {
+    out.color = DEBUG_CLOUD;
+  }
   out.uv = pv.uv;
   out.part = pv.kind;
   out.variation = rand3(vec3u(bitcast<u32>(inst.rotation), pv.index, 0x51u)).x;

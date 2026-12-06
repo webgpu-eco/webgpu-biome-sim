@@ -1,7 +1,10 @@
 // Layouts shared by the three tracks: terrain writes height + moisture, the ecosystem step
 // turns them into a species map and a PlantInstance list, flowers draw it.
 
-export const GRID = 512;
+// cells per side, ?grid=N picks one; the world stays WORLD_SIZE wide
+export const GRIDS = [512, 1024];
+const grid = Number(new URLSearchParams(location.search).get('grid'));
+export const GRID = GRIDS.includes(grid) ? grid : GRIDS[0];
 export const WORLD_SIZE = 100;
 export const HEIGHT_SCALE = 18;
 export const WATER_LEVEL = 0.05;
@@ -20,11 +23,11 @@ export const STATE_FORMAT: GPUTextureFormat = 'rgba8uint';
 // per species, counted by the step pass: seeded, sprouted, then deaths by stress, crowding, old age
 export const EVENT_KINDS = 5;
 
-// vec3f position, u32 species, f32 rotation, f32 size, f32 open, f32 wilt (0 healthy, 1 gone)
+// PlantInstance in common.wgsl
 export const PLANT_INSTANCE_BYTES = 32;
 
-// indexCount, instanceCount (filled by the compact pass), firstIndex, baseVertex, firstInstance
-export const DRAW_ARGS_BYTES = 20;
+// one drawIndirect record: vertexCount, instanceCount (filled by the compact pass), firstVertex, firstInstance
+export const DRAW_ARGS_BYTES = 16;
 
 // per flower/plant vertex data, quads per part.
 export const FLOWER_BUDGET = {
@@ -40,14 +43,28 @@ export const FLOWER_BUDGET = {
   CTR_V: 8
 };
 
-const fb = FLOWER_BUDGET;
-export const FLOWER_VERTS = 6 *
-(
-  fb.STEM_U * fb.STEM_V +
-  fb.LEAF_U * fb.LEAF_V * fb.MAX_LEAVES +
-  fb.PETAL_U * fb.PETAL_V * fb.MAX_PETALS +
-  fb.CTR_U * fb.CTR_V
-);
+// far flowers: the same parts and counts with fewer quads in each
+export const FLOWER_BUDGET_FAR: typeof FLOWER_BUDGET = {
+  ...FLOWER_BUDGET,
+  STEM_U: 2,
+  STEM_V: 3,
+  LEAF_U: 2,
+  LEAF_V: 1,
+  PETAL_U: 2,
+  PETAL_V: 1,
+  CTR_U: 1,
+  CTR_V: 4,
+};
+
+export function flowerVerts(fb: typeof FLOWER_BUDGET) {
+  return 6 *
+  (
+    fb.STEM_U * fb.STEM_V +
+    fb.LEAF_U * fb.LEAF_V * fb.MAX_LEAVES +
+    fb.PETAL_U * fb.PETAL_V * fb.MAX_PETALS +
+    fb.CTR_U * fb.CTR_V
+  );
+}
 
 // size of FlowerParams struct in common.wgsl
 export const FLOWER_PARAMS_BYTES = 112;

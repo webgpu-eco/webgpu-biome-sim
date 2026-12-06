@@ -71,7 +71,7 @@ export class ErosionTrack implements Track {
     this.terrainPipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module, entryPoint: 'vs_main', constants: { GRID, WORLD_SIZE } }, // sets the `override`s
-      fragment: { module, entryPoint: 'fs_main', targets: [{ format: canvasFormat }] },
+      fragment: { module, entryPoint: 'fs_main', constants: { GRID }, targets: [{ format: canvasFormat }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil: {
         format: 'depth24plus',

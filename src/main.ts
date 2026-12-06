@@ -3,6 +3,7 @@ import GUI from 'lil-gui';
 
 import { initWebGPU, device } from './core/device';
 import { initCamera, camera } from './core/camera';
+import { GRID, GRIDS } from './core/layout';
 import type { Track } from './core/track';
 import { ClearTrack } from './tracks/clear';
 import { ErosionTrack } from './tracks/erosion';
@@ -25,6 +26,11 @@ stats.showPanel(0);
 document.body.appendChild(stats.dom);
 
 const gui = new GUI();
+gui.add({ grid: GRID }, 'grid', GRIDS).onChange((grid: number) => {
+  const url = new URL(location.href);
+  url.searchParams.set('grid', `${grid}`);
+  location.href = url.href;
+});
 const trackName = new URLSearchParams(location.search).get('track') ?? 'ecosystem';
 const track = tracks[trackName]();
 await track.init(gui);

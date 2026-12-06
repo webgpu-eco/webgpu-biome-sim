@@ -13,7 +13,9 @@ import {
   STATE_FORMAT,
   PLANT_INSTANCE_BYTES,
   DRAW_ARGS_BYTES,
-  FLOWER_VERTS,
+  FLOWER_BUDGET,
+  FLOWER_BUDGET_FAR,
+  flowerVerts,
   MSAA_SAMPLES,
 } from '../core/layout';
 import {
@@ -41,6 +43,7 @@ import { Stages, SEASONS } from '../editor/stages';
 import { addStagesPanel } from '../editor/stages_panel';
 import { Census } from '../sim/census';
 import { RenderBench, type BenchSetup } from '../sim/render_bench';
+import { PassTimer } from '../sim/erosion_bench';
 import terrainStubWgsl from '../shaders/terrain_stub.wgsl?raw';
 import speciesWgsl from '../shaders/species.wgsl?raw';
 import ecosystemWgsl from '../shaders/ecosystem.wgsl?raw';
@@ -64,16 +67,21 @@ const SPECIES = [
 
 const B = GPUBufferUsage;
 const T = GPUTextureUsage;
+const query = new URLSearchParams(location.search);
+
+// the two detail levels of a flower, near then far, and their indirect draws with no instances yet
+const BUDGETS = [FLOWER_BUDGET, FLOWER_BUDGET_FAR];
+const DRAW_RESET = new Uint32Array(BUDGETS.flatMap((budget) => [flowerVerts(budget), 0, 0, 0]));
 
 function computePipeline(code: string) {
   return device.createComputePipeline({ layout: 'auto', compute: { module: shaderModule(code) } });
 }
 
-function renderPipeline(code: string, buffers: GPUVertexBufferLayout[] = []) {
-  const module = shaderModule(code);
+function renderPipeline(code: string, budget?: typeof FLOWER_BUDGET) {
+  const module = shaderModule(code, budget);
   return device.createRenderPipeline({
     layout: 'auto',
-    vertex: { module, buffers },
+    vertex: { module },
     fragment: { module, targets: [{ format: canvasFormat }] },
     primitive: { cullMode: 'none' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
@@ -85,7 +93,7 @@ export class EcosystemTrack implements Track {
   settings = {
     seed: 1,
     speciesCount: MAX_SPECIES,
-    spawnRate: 0.5,
+    spawnRate: Number(query.get('spawn')) || 0.5, // ?spawn=N sets the density for a bench run
     mortality: 0.04,
     lifespan: 80,
     dieBack: 0, // degrees added to every cold limit
@@ -94,11 +102,15 @@ export class EcosystemTrack implements Track {
     stepsPerSecond: 10,
     view: 'shaded',
     showPlants: true,
-    freezeCulling: false
+    freezeCulling: false,
+    detailLevels: true,
+    farPixels: 32, // see Anim in compact.wgsl
+    tintFar: false,
   };
+  drawn = { near: 0, far: 0 }; // flowers in each detail level, a frame or two old
 
   private cullCamera = createBuffer(B.UNIFORM | B.COPY_DST, 80);
-  // animation in compact.wgsl: stepPhase (f32), lifespan (u32), padded to 16 bytes
+  // Anim in compact.wgsl: stepPhase (f32), lifespan (u32), farPixels (f32), padded to 16 bytes
   private animData = new ArrayBuffer(16);
   private animParams = createBuffer(B.UNIFORM | B.COPY_DST, 16);
   private terrainDirty = true;
@@ -110,24 +122,25 @@ export class EcosystemTrack implements Track {
 
   private height = createGridTexture(GRID, TERRAIN_FORMAT, T.TEXTURE_BINDING | T.STORAGE_BINDING | T.COPY_SRC);
   private moisture = createGridTexture(GRID, TERRAIN_FORMAT, T.TEXTURE_BINDING | T.STORAGE_BINDING);
+  private state = createGridTexture(GRID, STATE_FORMAT, T.TEXTURE_BINDING | T.COPY_DST);
+  private stateNext = createGridTexture(GRID, STATE_FORMAT, T.STORAGE_BINDING | T.COPY_SRC);
   private season = new Season();
   // x toon tone textures for stylized shading
   private look = new Look(this.season);
-  private snow = new Snow(this.height, this.season.uniforms);
   private clouds = new Clouds();
-  private erosion = new ErosionSim(this.height, this.moisture, this.snow.water, this.clouds.uniforms);
+  private snow = new Snow(this.height, this.season.uniforms, this.clouds.uniforms);
+  private erosion = new ErosionSim(this.height, this.moisture, this.snow.water, this.clouds.uniforms, this.state);
   // shadows, occlusion, curvature from the heightfield, for terrain shading
   private features = new Features(this.height, this.moisture, this.season.uniforms);
-  private useStub = new URLSearchParams(location.search).get('terrain') === 'stub';
-  private state = createGridTexture(GRID, STATE_FORMAT, T.TEXTURE_BINDING | T.COPY_DST);
-  private stateNext = createGridTexture(GRID, STATE_FORMAT, T.STORAGE_BINDING | T.COPY_SRC);
+  private useStub = query.get('terrain') === 'stub';
 
   private stubParams = createBuffer(B.UNIFORM | B.COPY_DST, 16);
   private simData = new ArrayBuffer(32 + 48 * MAX_SPECIES);
   private simParams = createBuffer(B.UNIFORM | B.COPY_DST, this.simData.byteLength);
   private drawParams = createBuffer(B.UNIFORM | B.COPY_DST, 16);
   private instances = createBuffer(B.STORAGE, GRID * GRID * PLANT_INSTANCE_BYTES);
-  private drawArgs = createBuffer(B.STORAGE | B.INDIRECT | B.COPY_DST, DRAW_ARGS_BYTES);
+  private drawArgs = createBuffer(B.STORAGE | B.INDIRECT | B.COPY_DST | B.COPY_SRC, DRAW_RESET.byteLength);
+  private drawnReadback = new Readback(DRAW_RESET.byteLength);
 
   private terrainIndexCount = (GRID - 1) * (GRID - 1) * 6;
   private terrainIndexBuffer = createBuffer(B.INDEX, terrainIndices(GRID));
@@ -154,7 +167,13 @@ export class EcosystemTrack implements Track {
       },
     },
   });
-  private bench = RenderBench.fromUrl(() => this.benchSetups());
+  private bench = RenderBench.fromUrl(() => (query.get('setups') === 'flowers' ? this.flowerSetups() : this.benchSetups()));
+  // ?bench=N times these four passes on the GPU, see erosion_bench.ts
+  private timer = PassTimer.fromUrl(['snow', 'plant step', 'census', 'plant list'], {
+    stepPasses: 4,
+    label: `ecosystem ${GRID}x${GRID}, spawn ${this.settings.spawnRate}`,
+    file: `ecosystem_timing_${GRID}_spawn${this.settings.spawnRate}.csv`,
+  });
   private census = new Census(this.height, this.moisture, this.state, this.simParams, this.season.uniforms);
   private panel = new PopulationPanel(MAX_SPECIES);
   private groundReadback = new Readback(4);
@@ -164,7 +183,8 @@ export class EcosystemTrack implements Track {
   private stepPipeline = computePipeline(speciesWgsl + ecosystemWgsl);
   private compactPipeline = computePipeline(speciesWgsl + compactWgsl);
   private terrainPipeline = renderPipeline(speciesWgsl + terrainWgsl);
-  private plantsPipeline = renderPipeline(plantsWgsl); // geometry is from vertex_index
+  // geometry is from vertex_index; the far pipeline is the same shader with fewer quads
+  private plantsPipelines = BUDGETS.map((budget, i) => renderPipeline(`const FAR = ${i === 1};\n` + plantsWgsl, budget));
 
   private stubBindGroup = createBindGroup(this.stubPipeline, [
     this.height.createView(),
@@ -180,6 +200,7 @@ export class EcosystemTrack implements Track {
     { buffer: this.census.events },
     { buffer: this.season.uniforms },
     this.snow.depth.createView(),
+    { buffer: this.wind.uniforms },
   ]);
   private compactBindGroup = createBindGroup(this.compactPipeline, [
     this.height.createView(),
@@ -212,16 +233,16 @@ export class EcosystemTrack implements Track {
     { buffer: this.clouds.uniforms },
     this.erosion.water.createView(),
   ]);
-  private plantsBindGroup = createBindGroup(
-    this.plantsPipeline,
-    [
+  private plantsBindGroups = this.plantsPipelines.map((pipeline) =>
+    createBindGroup(pipeline, [
       { buffer: camera.uniformBuffer },
       { buffer: this.instances },
       { buffer: this.flowers.buffer },
       { buffer: this.wind.uniforms },
       { buffer: this.sky.uniforms },
       { buffer: this.season.uniforms },
-    ]
+      { buffer: this.drawParams },
+    ]),
   );
 
   init(gui: GUI) {
@@ -245,6 +266,12 @@ export class EcosystemTrack implements Track {
     gui.add({ reseed: () => (this.stateDirty = true) }, 'reseed');
     gui.add(camera, 'walking').name('walk (WASD)');
     gui.add(this.settings, 'freezeCulling');
+    const detail = gui.addFolder('Detail levels').close();
+    detail.add(s, 'detailLevels');
+    detail.add(s, 'farPixels', 0, 128, 1);
+    detail.add(s, 'tintFar');
+    detail.add(this.drawn, 'near').listen().disable();
+    detail.add(this.drawn, 'far').listen().disable();
 
     this.season.addGui(gui).add(this.snow.params, 'melt', 0, 0.001).name('snow melt');
     this.sky.addGui(gui);
@@ -262,6 +289,7 @@ export class EcosystemTrack implements Track {
 
   frame(encoder: GPUCommandEncoder, dt: number) {
     this.targets.update();
+    this.timer?.beginFrame();
     if (camera.walking) this.followGround(dt);
     if (this.terrainDirty) this.generateTerrain(encoder);
     if (this.stubDirty) this.writeStub(encoder);
@@ -271,12 +299,10 @@ export class EcosystemTrack implements Track {
     this.stages.update();
     // the stub has no sim clock
     const simDt = this.useStub ? 0.1 : this.erosion.stepDt * this.erosion.sim.stepsPerFrame;
-    this.snow.frame(encoder, simDt, this.erosion.sim.rainRate);
-    if (!this.useStub) {
-      this.erosion.cloudRain = this.rain.followsClouds ? 1 : 0;
-      this.erosion.rainGain = this.clouds.rainGain();
-      this.erosion.frame(encoder);
-    }
+    this.erosion.cloudRain = this.rain.followsClouds ? 1 : 0;
+    this.erosion.rainGain = this.clouds.rainGain();
+    this.snow.frame(encoder, simDt, this.erosion, this.timer?.writes(0));
+    if (!this.useStub) this.erosion.frame(encoder);
     this.features.frame(encoder, dt); // after height and sun updated
     this.wind.update(dt);
     this.sky.update();
@@ -284,13 +310,34 @@ export class EcosystemTrack implements Track {
     this.clouds.debug = this.settings.view !== 'rain map' ? 0 : this.rain.followsClouds ? 1 : 2;
     this.clouds.update(dt, this.wind);
     const reseeded = this.stateDirty;
-    const stepping = reseeded || this.takeStep(dt);
-    this.writeSim(stepping);
-    if (stepping) this.step(encoder);
-    this.census.frame(encoder, reseeded);
+    const due = reseeded || this.takeStep(dt);
+    // a bench run times the step pass every frame and only keeps the steps that were due,
+    // so the panel's birth and death counts run ahead while it lasts
+    const timed = this.timer?.writes(1);
+    this.writeSim(due);
+    if (due || timed) this.step(encoder, due, timed);
+    this.census.frame(encoder, reseeded, this.timer?.writes(2));
     this.panel.update(dt, this.census.species, this.flowers.species.map((f) => f.petalColor));
     this.compact(encoder);
+    this.timer?.endFrame(encoder);
     this.draw(encoder);
+  }
+
+  // ?renderbench&setups=flowers: the render pass against the number of flowers, drawn at
+  // one detail level and at two. No weather, so the flowers are what changes.
+  private flowerSetups(): BenchSetup[] {
+    const s = this.settings;
+    const set = (spawnRate: number, detailLevels: boolean): BenchSetup => ({
+      label: `spawn ${spawnRate} ${detailLevels ? 'near and far' : 'one level'}`,
+      note: () => `${this.drawn.near} near ${this.drawn.far} far`,
+      apply: () => {
+        this.clouds.params.show = false;
+        this.rain.dropsOverride = 0;
+        this.stateDirty ||= s.spawnRate !== spawnRate;
+        Object.assign(s, { spawnRate, detailLevels });
+      },
+    });
+    return [0.2, 0.5, 1, 2, 3.3].flatMap((spawnRate) => [set(spawnRate, false), set(spawnRate, true)]);
   }
 
   // ?renderbench: the weather setups the render pass is timed under. Drop counts are
@@ -391,29 +438,39 @@ export class EcosystemTrack implements Track {
     device.queue.writeBuffer(this.simParams, 0, this.simData);
   }
 
-  private step(encoder: GPUCommandEncoder) {
-    dispatchGrid(encoder, this.stepPipeline, this.stepBindGroup, GRID);
-    encoder.copyTextureToTexture({ texture: this.stateNext }, { texture: this.state }, [GRID, GRID]);
+  private step(encoder: GPUCommandEncoder, keep: boolean, timestampWrites?: GPUComputePassTimestampWrites) {
+    dispatchGrid(encoder, this.stepPipeline, this.stepBindGroup, GRID, timestampWrites);
+    if (keep) encoder.copyTextureToTexture({ texture: this.stateNext }, { texture: this.state }, [GRID, GRID]);
     this.stateDirty = false;
   }
 
   private compact(encoder: GPUCommandEncoder) {
-    device.queue.writeBuffer(this.drawArgs, 0, new Uint32Array([FLOWER_VERTS,0, 0, 0]));
+    // last frame's counts, copied before they are cleared
+    this.drawnReadback.request(
+      (copies, target) => copies.copyBufferToBuffer(this.drawArgs, 0, target, 0, DRAW_RESET.byteLength),
+      (data) => {
+        const args = new Uint32Array(data);
+        this.drawn.near = args[1];
+        this.drawn.far = args[5];
+      },
+    );
+    device.queue.writeBuffer(this.drawArgs, 0, DRAW_RESET);
     // stepBudget = how far toward next step
     // important for moosth growth/wilting
     new Float32Array(this.animData)[0] = Math.min(this.stepBudget, 1);
     new Uint32Array(this.animData)[1] = this.settings.lifespan;
+    new Float32Array(this.animData)[2] = this.settings.detailLevels ? this.settings.farPixels : 0;
 
     device.queue.writeBuffer(this.animParams, 0, this.animData);
     
     if (!this.settings.freezeCulling) {
       encoder.copyBufferToBuffer(camera.uniformBuffer, 0, this.cullCamera, 0, 80);
     }
-    dispatchGrid(encoder, this.compactPipeline, this.compactBindGroup, GRID);
+    dispatchGrid(encoder, this.compactPipeline, this.compactBindGroup, GRID, this.timer?.writes(3));
   }
 
   private draw(encoder: GPUCommandEncoder) {
-    device.queue.writeBuffer(this.drawParams, 0, new Uint32Array([VIEWS.indexOf(this.settings.view)]));
+    device.queue.writeBuffer(this.drawParams, 0, new Uint32Array([VIEWS.indexOf(this.settings.view), +this.settings.tintFar]));
     const pass = encoder.beginRenderPass({
       timestampWrites: this.bench?.begin(),
       colorAttachments: [
@@ -439,9 +496,11 @@ export class EcosystemTrack implements Track {
     pass.drawIndexed(this.terrainIndexCount);
 
     if (this.settings.showPlants) {
-      pass.setPipeline(this.plantsPipeline);
-      pass.setBindGroup(0, this.plantsBindGroup);
-      pass.drawIndirect(this.drawArgs, 0);
+      this.plantsPipelines.forEach((pipeline, i) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, this.plantsBindGroups[i]);
+        pass.drawIndirect(this.drawArgs, i * DRAW_ARGS_BYTES);
+      });
     }
     // Neither writes depth, so draw the one farther from the camera first.
     if (camera.position[1] > this.clouds.height) {

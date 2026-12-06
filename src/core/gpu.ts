@@ -18,13 +18,14 @@ const HEIGHT_SCALE = ${HEIGHT_SCALE}f;
 const WATER_LEVEL = ${WATER_LEVEL}f;
 const MAX_SPECIES = ${MAX_SPECIES}u;
 const EVENT_KINDS = ${EVENT_KINDS}u;
-${Object.entries(FLOWER_BUDGET)
-  .map(([k, v]) => `const ${k} = ${v}u;`)
-  .join('\n')}
 `;
 
-export function shaderModule(code: string) {
-  return device.createShaderModule({ code: prelude + commonWgsl + code });
+// budget: quads per flower part, see FLOWER_BUDGET_FAR
+export function shaderModule(code: string, budget = FLOWER_BUDGET) {
+  const flower = Object.entries(budget)
+    .map(([k, v]) => `const ${k} = ${v}u;`)
+    .join('\n');
+  return device.createShaderModule({ code: prelude + flower + '\n' + commonWgsl + code });
 }
 
 // Pass a byte size for an empty buffer, or initial data to upload.

@@ -13,8 +13,10 @@
 @group(0) @binding(5) var<storage, read_write> events: array<atomic<u32>, MAX_SPECIES * EVENT_KINDS>;
 @group(0) @binding(6) var<uniform> climate: Climate;
 @group(0) @binding(7) var snowTex: texture_2d<f32>;
+@group(0) @binding(8) var<uniform> wind: Wind;
 
 const SNOW_COVER = 0.001; // enough snow to stop seeds sprouting
+const SEED_DRIFT = 4.0 * f32(GRID) / 512.0; // cells the wind can carry a seed per unit of strength, the same distance on any grid
 
 // event kinds, in the order sim/census.ts reads them
 const SEEDED = 0u;
@@ -67,9 +69,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let slope = gradientSlope(g);
   let t = temperature(climate.airTemp, h, gradientNormal(g), climate.sunDir);
   let rnd = rand3(vec3u(gid.xy, sim.frame));
-  let newSeed = u32(
-    rand3(vec3u(gid.yx, sim.frame + 7919u)).x * 16.0
-  ) & 15u; // for plants born this step
+  let rnd2 = rand3(vec3u(gid.yx, sim.frame + 7919u));
+  let newSeed = u32(rnd2.x * 16.0) & 15u; // for plants born this step
 
   var cell = vec4u(0u);
 
@@ -143,7 +144,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       cell = plant(id, age, v, packPlantA(seed, left));
     }
   } else if (textureLoad(snowTex, p, 0).r < SNOW_COVER) {
-    let parent = neighborSpecies(p, 2, u32(rnd.z * 24.0));
+    // the parent is looked for upwind, so its seed has landed downwind of it
+    let drift = vec2i(round(wind.dir * wind.strength * SEED_DRIFT * rnd2.y));
+    let parent = neighborSpecies(p - drift, 2, u32(rnd.z * 24.0));
 
     if (parent != 0u && !asleep(parent - 1u, t) && occupied + 1.0 < sim.species[parent - 1u].crowd) {
       let v = min(viability(parent - 1u, h, slope, water), warmth(parent - 1u, t));

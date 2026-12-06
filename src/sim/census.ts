@@ -1,7 +1,6 @@
 import { device } from '../core/device';
 import { GRID, MAX_SPECIES, EVENT_KINDS } from '../core/layout';
 import { shaderModule, createBuffer, createBindGroup, dispatchGrid, Readback } from '../core/gpu';
-import { PassTimer } from './erosion_bench';
 import speciesWgsl from '../shaders/species.wgsl?raw';
 import censusWgsl from '../shaders/census.wgsl?raw';
 
@@ -46,12 +45,6 @@ export class Census {
 
   private counts = createBuffer(B.STORAGE | B.COPY_SRC | B.COPY_DST, CENSUS_BYTES);
   private readback = new Readback(CENSUS_BYTES + EVENTS_BYTES);
-  // ?bench=N times the pass on the GPU, see erosion_bench.ts
-  private bench = PassTimer.fromUrl(['census'], {
-    stepPasses: 1,
-    label: `census ${GRID}x${GRID}, tile ${TILE}`,
-    file: `census_timing_tile${TILE}.csv`,
-  });
   private pipeline = device.createComputePipeline({
     layout: 'auto',
     compute: { module: shaderModule(`const TILE = ${TILE}u;\n` + speciesWgsl + censusWgsl) },
@@ -70,7 +63,7 @@ export class Census {
   }
 
   // Call after the step pass. reseeded starts the birth and death counts over.
-  frame(encoder: GPUCommandEncoder, reseeded: boolean) {
+  frame(encoder: GPUCommandEncoder, reseeded: boolean, timestampWrites?: GPUComputePassTimestampWrites) {
     // last frame's totals, copied before they are cleared
     this.readback.request(
       (copies, target) => {
@@ -81,8 +74,6 @@ export class Census {
     );
     if (reseeded) device.queue.writeBuffer(this.events, 0, new Uint32Array(EVENTS_BYTES / 4));
     device.queue.writeBuffer(this.counts, 0, new Uint32Array(CENSUS_BYTES / 4));
-    this.bench?.beginFrame();
-    dispatchGrid(encoder, this.pipeline, this.bindGroup, GRID / TILE, this.bench?.writes(0));
-    this.bench?.endFrame(encoder);
+    dispatchGrid(encoder, this.pipeline, this.bindGroup, GRID / TILE, timestampWrites);
   }
 }

@@ -1,5 +1,7 @@
 // Packs every occupied cell into the PlantInstance list. The indirect draw's instanceCount
-// doubles as the atomic counter. Needs species.wgsl.
+// doubles as the atomic counter. Two draws share the list: near plants fill it from the
+// front, far ones (small on screen, drawn with fewer triangles) from the back.
+// Needs species.wgsl.
 
 struct DrawArgs {
   vertexCount: u32,
@@ -11,7 +13,7 @@ struct DrawArgs {
 @group(0) @binding(0) var heightTex: texture_2d<f32>;
 @group(0) @binding(1) var stateTex: texture_2d<u32>;
 @group(0) @binding(2) var<storage, read_write> instances: array<PlantInstance>;
-@group(0) @binding(3) var<storage, read_write> draw: DrawArgs;
+@group(0) @binding(3) var<storage, read_write> draws: array<DrawArgs, 2>; // near, far
 @group(0) @binding(4) var<uniform> cam: Camera;
 @group(0) @binding(5) var<storage, read> flowers: array<FlowerParams, MAX_SPECIES>;
 @group(0) @binding(6) var<uniform> anim: Anim;
@@ -23,9 +25,11 @@ struct DrawArgs {
 // stepPhase: fraction of the way to the next ecosystem step (0..1), so growth and wilting
 // move every frame instead of jumping once per step
 // lifespan: same value the step uses
+// farPixels: a plant with a smaller bounding radius on screen is far, 0 = none are
 struct Anim {
   stepPhase: f32,
-  lifespan: u32
+  lifespan: u32,
+  farPixels: f32
 }
 
 // Bounding radius (pixels)
@@ -123,7 +127,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 
   let fade = smoothstep(CULL_PIXELS, FADE_PIXELS, pixels);
 
-  let slot = atomicAdd(&draw.instanceCount, 1u);
+  let far = pixels < anim.farPixels;
+  let n = atomicAdd(&draws[u32(far)].instanceCount, 1u);
+  let slot = select(n, arrayLength(&instances) - 1u - n, far);
 
   // Once per plant, at the root, so it is shaded like the ground it stands on. In the
   // vertex shader this ran for every one of a flower's vertices.

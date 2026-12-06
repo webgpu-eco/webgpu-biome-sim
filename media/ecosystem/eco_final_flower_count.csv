@@ -1,0 +1,41 @@
+camera,grid,detail levels,flowers near,flowers far,median_ms,p10_ms,p90_ms
+above the map,512,one,4189,0,4.442,3.9,24.654
+above the map,512,near and far,0,4189,3.371,2.861,17.438
+above the map,512,one,10619,0,6.597,5.95,7.578
+above the map,512,near and far,0,10619,3.822,3.409,4.439
+above the map,512,one,21322,0,11.158,10.72,12.16
+above the map,512,near and far,0,21322,4.731,4.312,5.435
+above the map,512,one,43081,0,19.033,18.417,19.847
+above the map,512,near and far,0,43081,6.854,6.2,7.631
+above the map,512,one,70426,0,28.618,27.718,30.172
+above the map,512,near and far,0,70426,10.118,9.645,10.595
+above the map,1024,one,16680,0,13.119,8.761,14.616
+above the map,1024,near and far,0,16680,8.529,4.762,9.522
+above the map,1024,one,41788,0,22.628,16.384,24.415
+above the map,1024,near and far,0,41788,10.889,7.978,12.006
+above the map,1024,one,83309,0,36.808,28.123,38.424
+above the map,1024,near and far,0,83309,15.584,13.953,17.137
+above the map,1024,one,166735,0,64.767,62.987,66.873
+above the map,1024,near and far,0,166735,22.568,20.793,24.395
+above the map,1024,one,275161,0,98.966,74.577,101.503
+above the map,1024,near and far,0,275161,31.636,22.412,33.876
+low over a meadow,512,one,1878,0,4.215,3.581,22.029
+low over a meadow,512,near and far,499,1379,3.723,3.181,18.625
+low over a meadow,512,one,4860,0,5.618,4.88,26.281
+low over a meadow,512,near and far,1266,3594,4.246,3.785,4.834
+low over a meadow,512,one,9518,0,8.117,6.816,8.783
+low over a meadow,512,near and far,2460,7058,5.393,4.755,6.168
+low over a meadow,512,one,19276,0,12.077,11.506,13.018
+low over a meadow,512,near and far,5117,14159,7.907,6.881,8.693
+low over a meadow,512,one,31549,0,17.689,16.937,18.324
+low over a meadow,512,near and far,8402,23147,10.8,10.093,48.333
+low over a meadow,1024,one,7458,0,10.425,9.759,11.199
+low over a meadow,1024,near and far,1972,5486,8.892,8.056,9.465
+low over a meadow,1024,one,18695,0,15.935,14.947,16.779
+low over a meadow,1024,near and far,4902,13793,11.105,10.39,11.911
+low over a meadow,1024,one,37705,0,23.539,21.433,25.108
+low over a meadow,1024,near and far,9857,27848,15.447,14.439,16.284
+low over a meadow,1024,one,75015,0,37.413,35.735,40.182
+low over a meadow,1024,near and far,19875,55140,22.796,21.055,47.134
+low over a meadow,1024,one,123662,0,56.094,53.612,205.446
+low over a meadow,1024,near and far,32653,91009,31.641,29.072,98.82
