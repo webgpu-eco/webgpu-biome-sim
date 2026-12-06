@@ -15,7 +15,10 @@ export async function initWebGPU(canvasId = 'mainCanvas') {
 
   // tracks time individual passes on the GPU
   const requiredFeatures: GPUFeatureName[] = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
-  device = await adapter.requestDevice({ requiredFeatures });
+  device = await adapter.requestDevice({
+    requiredFeatures,
+    requiredLimits: { maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize }
+  });
   device.addEventListener('uncapturederror', (e) => console.error(e.error.message));
   device.lost.then((info) => {
     console.error(`WebGPU device lost: ${info.message}`);

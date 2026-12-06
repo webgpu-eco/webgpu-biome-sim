@@ -9,6 +9,8 @@ export const WORLD_SIZE = 100;
 export const HEIGHT_SCALE = 18;
 export const WATER_LEVEL = 0.05;
 export const MAX_SPECIES = 4;
+// most flowers drawn per occupied cell (whenever a species is scaled down)
+export const MAX_PLANT_COPIES = 4;
 
 // every render pipeline must match RenderTargets or the merged pass fails
 export const MSAA_SAMPLES = 4;

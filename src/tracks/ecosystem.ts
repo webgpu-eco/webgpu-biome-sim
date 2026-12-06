@@ -17,6 +17,7 @@ import {
   FLOWER_BUDGET_FAR,
   flowerVerts,
   MSAA_SAMPLES,
+  MAX_PLANT_COPIES,
 } from '../core/layout';
 import {
   shaderModule,
@@ -141,7 +142,7 @@ export class EcosystemTrack implements Track {
   private simData = new ArrayBuffer(32 + 48 * MAX_SPECIES);
   private simParams = createBuffer(B.UNIFORM | B.COPY_DST, this.simData.byteLength);
   private drawParams = createBuffer(B.UNIFORM | B.COPY_DST, 16);
-  private instances = createBuffer(B.STORAGE, GRID * GRID * PLANT_INSTANCE_BYTES);
+  private instances = createBuffer(B.STORAGE, GRID * GRID * PLANT_INSTANCE_BYTES * MAX_PLANT_COPIES);
   private drawArgs = createBuffer(B.STORAGE | B.INDIRECT | B.COPY_DST | B.COPY_SRC, DRAW_RESET.byteLength);
   private drawnReadback = new Readback(DRAW_RESET.byteLength);
 

@@ -9,6 +9,7 @@ export interface FlowerSpecies {
     leaves: boolean;
     petals: boolean;
     center: boolean;
+    scale: number;
     petalCount: number;
     leafCount: number;
     stemHeight: number;
@@ -37,6 +38,7 @@ function defaults(petalColor: number[]): FlowerSpecies {
         leaves: true,
         petals: true,
         center: true,
+        scale: 1,
         petalCount: 6,
         leafCount: 2,
         stemHeight: 1,
@@ -62,7 +64,7 @@ export class Flowers {
     private folder?: GUI; // the per-species sliders, refreshed when the stages card changes them
 
     // Stages card: one slider sets every species at once.
-    private all = { stemHeight: 1, petalSize: 1, petalCount: 6 };
+    private all = { scale: 1, stemHeight: 1, petalSize: 1, petalCount: 6 };
 
     constructor() {
         this.upload();
@@ -77,6 +79,7 @@ export class Flowers {
             s.add(f, 'leaves');
             s.add(f, 'petals');
             s.add(f, 'center');
+            s.add(f, 'scale', 0.25, 3).name('size');
             s.add(f, 'petalCount', 1, FLOWER_BUDGET.MAX_PETALS, 1);
             s.add(f, 'leafCount', 0, FLOWER_BUDGET.MAX_LEAVES, 1);
             s.add(f, 'stemHeight', 0.2, 2);
@@ -109,6 +112,10 @@ export class Flowers {
         };
         const a = this.all;
         return [
+            {
+                slider: card.add(a, 'scale', 0.25, 3).name('flower size').onChange(toAll((f) => f.scale = a.scale)),
+                sets: ['scale'],
+            },
             {
                 slider: card.add(a, 'stemHeight', 0.2, 2).name('stem height').onChange(toAll((f) => (f.stemHeight = a.stemHeight))),
                 sets: ['stemHeight'],
@@ -146,6 +153,7 @@ export class Flowers {
             u32[o] = +f.stem | (+f.leaves << 1) | (+f.petals << 2) | (+f.center << 3);
             u32[o + 1] = Math.min(Math.round(f.petalCount), FLOWER_BUDGET.MAX_PETALS);
             u32[o + 2] = Math.min(Math.round(f.leafCount), FLOWER_BUDGET.MAX_LEAVES);
+            f32[o + 3] = Math.max(f.scale, 0.01);
 
             f32.set(
                 [
