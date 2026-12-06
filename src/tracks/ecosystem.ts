@@ -377,7 +377,7 @@ export class EcosystemTrack implements Track {
     let state: Weather = { show: false, shadowsOnly: false, layers: 3, cover: 0.4, snow: 0, under: true, drops: 0 };
     const set = (label: string, change: Partial<Weather>): BenchSetup => {
       const w = (state = { ...state, ...change });
-      return { label, note: () => `${this.rain.drops} drops`, apply: () => this.applyWeather(w) };
+      return { label, note: () => `${this.rain.drops} drops, ${this.drawn.near + this.drawn.far} flowers`, apply: () => this.applyWeather(w) };
     };
     return [
       set('terrain and plants, no weather', {}),

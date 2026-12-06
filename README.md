@@ -425,7 +425,7 @@ In 7 of the 300 samples one pass took 0.26 to 1.7 ms, export six times and therm
 
 <!-- TODO Final (Lilian): add rendering with culling on and off. -->
 
-Main render pass, RTX 3090 Ti at 1842 x 899, 10th percentile of 250 frames in 5 rounds per setup. The 10th percentile is used here instead of the median because it was more stable between runs: the median of one setup moved by 0.23 ms while its 10th percentile moved by 0.01 ms. The slower frames seem to come in bursts that can cover much of a setup's frames. The numbers are likely closer to the cost without interference than to a typical frame. The erosion step uses the median, because its slow samples barely move it: without the samples that contain a spike, the median step is still 0.128 ms.
+Main render pass, RTX 3090 Ti at 1842 x 899, 10th percentile of 250 frames in 5 rounds per setup, with about 10,400 flowers drawn in every setup (see Flowers drawn below for how the pass grows with their number). The flower tables below are from the other machine; on this one the same flower bench reads 0.64 ms with 21,330 flowers. The 10th percentile is used here instead of the median because it was more stable between runs: the median of one setup moved by 0.23 ms while its 10th percentile moved by 0.01 ms. The slower frames seem to come in bursts that can cover much of a setup's frames. The numbers are likely closer to the cost without interference than to a typical frame. The erosion step uses the median, because its slow samples barely move it: without the samples that contain a spike, the median step is still 0.128 ms.
 
 | setup | ms |
 | --- | --- |
@@ -434,15 +434,15 @@ Main render pass, RTX 3090 Ti at 1842 x 899, 10th percentile of 250 frames in 5 
 | snow, 24k flakes | 0.44 |
 | cloud shadows only, layers not drawn | 0.79 |
 | clouds, 1 layer | 0.95 |
-| clouds, 3 layers (the default) | 1.24 |
-| clouds, 5 layers | 1.55 |
-| 3 layers + rain 20k, everywhere | 1.30 |
-| 3 layers + rain 20k, under clouds | 1.26 |
-| 3 layers + snow 24k, under clouds | 1.27 |
+| clouds, 3 layers (the default) | 1.25 |
+| clouds, 5 layers | 1.57 |
+| 3 layers + rain 20k, everywhere | 1.29 |
+| 3 layers + rain 20k, under clouds | 1.27 |
+| 3 layers + snow 24k, under clouds | 1.26 |
 
 *`?renderbench=250` with Chrome's WebGPU developer features flag on. Before each setup the bench runs 60 frames of the heaviest setup, 5 cloud layers with 20k drops everywhere. Without that, a light setup measured after other light ones read about 15% slower, which made rain appear to cost three times as much while the clouds were hidden.*
 
-With the clouds on, they are about two thirds of the pass. Their shadows on the terrain and water take about 0.37 ms, more than two cloud layers, probably because every terrain fragment evaluates `cloudDensity()` once. Each layer adds about 0.15 ms. 20,000 raindrops add about 0.05 ms and 24,000 snowflakes about 0.02 ms. Restricting rain to the area under the clouds made little difference, 1.30 ms with rain everywhere and 1.26 ms with rain under clouds. While the clouds are hidden the shadow lookup is skipped.
+With the clouds on, they are about two thirds of the pass. Their shadows on the terrain and water take about 0.37 ms, more than two cloud layers, probably because every terrain fragment evaluates `cloudDensity()` once. Each layer adds about 0.15 ms. 20,000 raindrops add about 0.05 ms and 24,000 snowflakes about 0.02 ms. Restricting rain to the area under the clouds made little difference, 1.29 ms with rain everywhere and 1.27 ms with rain under clouds. While the clouds are hidden the shadow lookup is skipped.
 
 Computing the flowers' cloud shadow once per plant in the compact pass, instead of once per vertex, took 0.08 to 0.17 ms off the render pass in every setup. This was measured before the flowers had a far detail level, when every flower was drawn with 1,092 vertices. The per-plant lookup now runs in the compact pass, which this bench does not time.
 
