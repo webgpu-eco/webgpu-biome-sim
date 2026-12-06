@@ -27,6 +27,8 @@ export class Clouds {
     layers: 3.0,
   };
   
+  // Cast shadows without drawing the layers. Set by ?renderbench to time the shadows alone.
+  shadowsOnly = false;
   // y of the bottom layer. Rain and snow start falling from here (see rain.ts).
   readonly height = HEIGHT_SCALE * 1.5;
   // Wider than the map so the edge fade happens off the map.
@@ -120,7 +122,7 @@ export class Clouds {
   }
 
   draw(pass: GPURenderPassEncoder) {
-    if (!this.params.show) return;
+    if (!this.params.show || this.shadowsOnly) return;
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, this.bindGroup);
     pass.draw(6, this.params.layers);

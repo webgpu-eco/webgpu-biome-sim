@@ -283,6 +283,8 @@ const CLOUD_SKY_DIM = 0.7; // light from the sky left in the darkest shadow; clo
 // cloud where the line toward the sun crosses the middle of the stack, so the shadow lies
 // off to the side of its cloud, further when the sun is low.
 fn cloudShadow(world: vec3f, c: CloudParams, sunDir: vec3f) -> f32 {
+  // hidden clouds upload alpha 0 and cast no shadow, so skip the noise
+  if (c.alpha <= 0.0) { return 1.0; }
   let cloudY = c.height + 0.5 * (c.layers - 1.0) * c.spacing;
   let t = (cloudY - world.y) / max(sunDir.y, 0.05);
   // Capped: the winter sun would put the shadow 70 units away, past where the cloud

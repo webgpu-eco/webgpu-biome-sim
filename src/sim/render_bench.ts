@@ -26,6 +26,11 @@ export interface BenchSetup {
 
 const WARMUP = 30; // frames skipped after each apply(), so the uniforms and the GPU settle
 const ROUNDS = 5;
+// Frames in the prime setup before each apply(). A light setup measured after other
+// light ones read about 15% slower than the same setup measured right after a heavy
+// one, most likely the GPU clocking down, so it looked more expensive than it is.
+// A stretch of the heaviest setup first puts every setup on the same footing.
+const PRIME = 60;
 
 export function renderBenchOn() {
   return new URLSearchParams(location.search).has('renderbench');
@@ -40,6 +45,8 @@ export class RenderBench {
   private timed = false;   // this frame's pass is being timed
 
   private setups: () => BenchSetup[];
+  private prime?: () => void;
+  private priming = 0;     // prime frames left before the setup is applied
   private perSetup: number;
   private csv: boolean;
   private list?: BenchSetup[];
@@ -54,7 +61,8 @@ export class RenderBench {
 
   // The setups are asked for on the first frame, so they can refer to objects
   // the caller creates after this.
-  static fromUrl(setups: () => BenchSetup[]) {
+  // `prime` puts the scene into its heaviest setup, see PRIME.
+  static fromUrl(setups: () => BenchSetup[], prime?: () => void) {
     if (!renderBenchOn()) return undefined;
     if (!device.features.has('timestamp-query')) {
       console.warn('renderbench needs the timestamp-query feature');
@@ -62,11 +70,12 @@ export class RenderBench {
     }
     const query = new URLSearchParams(location.search);
     const perSetup = Number(query.get('renderbench')) || 250;
-    return new RenderBench(setups, perSetup, query.has('csv'));
+    return new RenderBench(setups, perSetup, query.has('csv'), prime);
   }
 
-  private constructor(setups: () => BenchSetup[], perSetup: number, csv: boolean) {
+  private constructor(setups: () => BenchSetup[], perSetup: number, csv: boolean, prime?: () => void) {
     this.setups = setups;
+    this.prime = prime;
     this.perSetup = perSetup;
     this.csv = csv;
     this.querySet = device.createQuerySet({ type: 'timestamp', count: 2 });
@@ -109,6 +118,10 @@ export class RenderBench {
 
   private record(ms: number) {
     if (this.done) return;
+    if (this.priming > 0) {
+      if (--this.priming === 0) this.list![this.index].apply();
+      return;
+    }
     if (this.skip > 0) {
       this.skip--;
       return;
@@ -126,7 +139,12 @@ export class RenderBench {
       this.index = 0;
       if (++this.round >= ROUNDS) return this.finish();
     }
-    list[this.index].apply();
+    if (this.prime) {
+      this.prime();
+      this.priming = PRIME;
+    } else {
+      list[this.index].apply();
+    }
     this.skip = WARMUP;
     this.taken = 0;
   }

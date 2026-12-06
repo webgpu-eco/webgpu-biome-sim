@@ -21,6 +21,15 @@ CIS 5650 final project, Fall 2026. Anna Dai, Lilian Xiao, Ximing Luo.
 
 Rain and snowmelt carve the terrain, the season sets the sky and weather, an ecosystem simulation decides which flower lives on each cell, and every flower is generated procedurally at draw time. Built with WebGPU, TypeScript and WGSL, with no 3D assets.
 
+## Contents
+
+- [Run](#run)
+- [Pipeline Overview](#pipeline-overview): [Season](#season), [Weather](#weather), [Snow](#snow), [Erosion](#erosion), [Ecosystem](#ecosystem), [Flowers](#flowers)
+- [Performance](#performance)
+- [What went wrong](#what-went-wrong)
+- [Data layout](#data-layout), [Glossary](#glossary)
+- [Contributions](#contributions), [Milestones](#milestones), [References](#references)
+
 ## Run
 
 ```
@@ -43,7 +52,7 @@ Open `http://localhost:5173/`. Needs a browser with WebGPU (Chrome 113+).
 | --- | --- |
 | `&terrain=stub` | noise terrain instead of the live erosion sim (ecosystem) |
 | `&grid=1024` | a 1024 x 1024 grid over the same land, also in the `grid` menu |
-| `&bench=300&steps=10&warmup=600&csv` | time each erosion pass (erosion) |
+| `&bench=300&steps=10&warmup=600&csv` | time each erosion pass (ecosystem, erosion) |
 | `&bench=300&spawn=1&terrain=stub&csv` | time the snow, plant step, census and plant list passes, with `spawn` setting how densely the map is planted (ecosystem) |
 | `?renderbench=100&setups=flowers` | time the main render pass against the number of flowers, with one detail level and with two (ecosystem) |
 | `&tile=N` | cells summed per thread in the population census, default 2 (ecosystem) |
@@ -86,7 +95,7 @@ Erosion and Ecosystem each have a switch for whether their sim runs, and the Flo
 | cloud cover | Season | 0.4, 0.25, 0.45, 0.53 from spring to winter | cover slider |
 | cloud alpha | Season | 0.85, 0.85, 0.8, 0.75 | alpha slider |
 | snow | Season | 0, 0, 0, 1 | snow slider |
-| rain area | Clouds | rain falls and erodes only under clouds | everywhere |
+| rain area | Clouds | rain falls, erodes and settles as snow only under clouds | everywhere |
 | rain rate | Weather | 0.0001 clear to 0.0006 overcast, by cloud cover | rain rate slider (the default) |
 | terrain | Erosion | the live erosion sim | noise stub |
 | plants | Ecosystem | drawn | none |
@@ -139,13 +148,13 @@ One value drives the weather: the time of year from the season clock, 0 to 1 (0 
 
 Clouds are three stacked layers of domain-warped fBm drifting at half the wind speed. Each layer is a quad 2.2 times the map width, so the clouds fade out beyond the map edge rather than at it. Higher layers use a higher density cutoff, so the stack narrows toward the top.
 
-`cloudDensity()` in `common.wgsl` is shared by every pass that needs the clouds: the cloud layers, the rain, the erosion sim and the cloud shadows. They read the same `CloudParams` uniform, so all four are computed from the same density field.
+`cloudDensity()` in `common.wgsl` is shared by every pass that needs the clouds: the cloud layers, the rain, the erosion sim, the snow pass and the cloud shadows. They read the same `CloudParams` uniform, so all five are computed from the same density field.
 
 #### Rain and snow
 
 Rain and snow are one instanced draw with no vertex buffer. Each instance is a camera-facing quad whose landing point and phase come from hashing its ID, so no per-particle state is stored or updated.
 
-A single `snow` control from 0 to 1 blends a rain look into a snow look on the CPU. Toward snow:
+A single `snow` control from 0 to 1 blends the rain parameters into the snow parameters on the CPU. Toward snow:
 
 - the fall speed drops from 25 to 3
 - the quad changes from a 1.2 x 0.04 streak to a 0.2 x 0.2 square
@@ -165,7 +174,7 @@ Intermediate values give short, thick, slow streaks, which are used as sleet. Fl
 Rain only falls under clouds, both on screen and in the erosion sim. Both use `rainShare()`, which is `smoothstep(0, 0.3, cloudDensity)`, so the amount of rain falls off from 1 to 0 across a cloud's edge.
 
 - drawn rain: a drop drifts with the wind on its way down, so the vertex shader samples the cloud upwind of where the drop lands, at `landing - drift * fallTime`. Where the share is 0, the vertex is placed outside the clip volume and the quad is not rasterized
-- erosion sim: the rain pass multiplies the rain rate by the share at the cell's own position
+- erosion sim and snow: the rain pass and the snow pass both multiply the rain rate by the share at the cell's own position (`rainFactor()`), so snow also only builds up under clouds
 
 Restricting rain to cloud-covered cells would lower the total water added to the map, so the rain rate is divided by the fraction of the map under cloud. This fraction was precomputed at cloud cover 0, 0.1, ... 1, averaged over 60 cloud positions, and is interpolated at runtime. The scale factor is capped at 8, so below a cover of about 0.3 the total rainfall decreases instead of being concentrated on a few cells.
 
@@ -207,7 +216,7 @@ Flowers are shaded the same way. Direct sunlight on the petals, stems and leaves
 
 Turning off `show` in the `Clouds` folder also removes the shadows: the cloud alpha is uploaded as 0 while the clouds are hidden. Rain then falls everywhere, on screen and in the sim, because it only follows the clouds while they are shown.
 
-The `Wind` folder sets one direction and strength for the whole scene: flowers bend, clouds drift and rain slants with it.
+The `Wind` folder sets one direction and strength for the whole scene: flowers bend, clouds drift, rain slants and seeds are carried with it.
 
 ### Snow
 
@@ -230,7 +239,7 @@ The snow pass uses the same cloud map as the rain in the water sim, read straigh
 
 <img src="media/snow/snow_final_under_cloud.jpg" width="720">
 
-The cloud lookup is two noise calls per cell, and run on every cell it took the pass from 23 to 91 us, so it is skipped where the ground is too warm or too steep to hold snow and where the snow is already at its full depth. That leaves the pass at 29 us in summer and 77 us in winter (512 x 512, RTX 4070 Laptop).
+The cloud lookup is two six-octave fBm evaluations per cell, and run on every cell it took the pass from 23 to 91 us, so it is skipped where the ground is too warm or too steep to hold snow and where the snow is already at its full depth. That leaves the pass at 29 us in summer and 77 us in winter (512 x 512, RTX 4070 Laptop).
 
 ### Erosion
 
@@ -240,8 +249,8 @@ State is ping-ponged `rgba32float` textures holding bed height, water depth and 
 
 1. rain: rain under the clouds, plus snowmelt or minus what is stored as snow
 2. flux: outflow to each neighbor through a virtual pipe, driven by the difference in water surface
-3. water: moves the water and the sediment it carries, and works out the velocity
-4. erode/deposit: moves sediment toward the capacity `Kc * sin(slope) * speed`, faded in over the first `maxDepth` of water
+3. water: moves the water and the sediment it carries, and computes the velocity
+4. erode/deposit: moves sediment toward the capacity `Kc * sin(slope) * speed`, faded in over the first `maxDepth` of water. Pickup is slower where plant roots hold the soil (see Roots and soil, under Ecosystem)
 5. transport: evaporation
 6. thermal: material on slopes steeper than the talus angle moves downhill, and soil creep moves a small amount down every slope
 7. export: writes the height, moisture and water depth maps
@@ -273,6 +282,8 @@ Two changes reduce visible noise:
 - the drawn depth is a running average with a time constant of 4 sim seconds (about 0.7 s at default settings). The depth at the shoreline changes every step, and drawn directly the shoreline flickered
 - in deep water the flux is multiplied by `exp(-0.4 dt)` each step, fading in between depths of 0.015 and 0.03. Without damping, waves in lakes did not decay. Shallow flow is not damped, because applying friction everywhere reduced erosion by about 40%
 
+Both reduce the noise without removing it: some flicker at the shoreline and some movement in lakes remain.
+
 The `water` view shows the depth in four bands.
 
 | shaded | `water` view | with plants |
@@ -287,7 +298,7 @@ Terrain shading adds sun visibility, ambient occlusion, curvature and ground wet
 
 ### Ecosystem
 
-The ecosystem decides which of the four species, if any, grows on each cell of the 512 x 512 grid, with rules that start from Cordonnier et al. 2017. With `play` on it updates 10 times a second, so patches of flowers spread and die back as the ground and the weather change.
+The ecosystem decides which of the four species, if any, grows on each cell of the 512 x 512 grid (or 1024 x 1024), with rules that start from Cordonnier et al. 2017. With `play` on it updates 10 times a second, so patches of flowers spread and die back as the ground and the weather change.
 
 | moisture | where each species can grow | the plants |
 | --- | --- | --- |
@@ -389,26 +400,51 @@ The numbers come from two machines and every table names its GPU. The erosion an
 
 ### Erosion step
 
-<!-- TODO Final (Anna): redo. These are M1 passes and defaults, before the transport rewrite, soil creep, snow, rain under clouds and lake friction.
-     Run ?track=erosion&bench=300&steps=10&warmup=600&csv with the developer features flag on, regenerate the per-pass chart and CSV, and note the GPU.
-     The pass timer is only wired into the erosion track, where there are no clouds or snow; to time the step as it runs in the full scene, hook PassTimer up in tracks/ecosystem.ts too. -->
+One sim step takes 0.128 ms at 512 x 512, timed in the full scene with clouds, snow and the ecosystem running. At the default 2 steps per frame plus one export, erosion costs about 0.28 ms per frame, 1.7% of a 60 fps frame.
 
-About 0.12 ms per step at 512 x 512 on an RTX 3090 Ti, under 1% of a 60 fps frame.
+| pass | median (us) | p90 (us) | M1 median (us) |
+| --- | --- | --- | --- |
+| rain | 24.6 | 25.6 | 18.4 |
+| flux | 21.5 | 22.5 | 21.5 |
+| water | 24.6 | 25.6 | 24.6 |
+| erode/deposit | 22.5 | 23.6 | 19.5 |
+| transport | 16.4 | 17.4 | 19.5 |
+| thermal | 17.4 | 18.4 | 17.4 |
+| one step (six passes above) | 128.0 | | 119.8 |
+| export, once per frame | 19.5 | 20.5 | 14.3 |
 
-<img src="media/erosion/erosion_timing_512.svg" width="480">
+Both runs used the same GPU. Since M1 the step has gained about 8 us, with conservative transport, soil creep, lake friction, rain under clouds, snow and root hold added in that time. Rain is 6 us slower and export 5 us slower, likely because rain now reads the clouds and the snow and export also writes the water depth map. Erode/deposit is 3 us slower, likely from reading the plant map in the 3 x 3 cells around each cell for root hold. Transport is 3 us faster.
+
+In 7 of the 300 samples one pass took 0.26 to 1.7 ms, export six times and thermal once. An earlier run of the same bench had 58 such samples spread over every pass, so it does not appear to come from any one shader. The likely cause is that the timestamps include time the GPU spent on other work. For this reason the table reports the median and p90.
+
+<img src="media/erosion/erosion_timing_full_512.svg" width="480">
+
+*NVIDIA RTX 3090 Ti. `?bench=300&steps=10&warmup=600&csv` on the default track, with Chrome's WebGPU developer features flag on. 10 steps per frame keep the GPU clock steady. Bar is the median, whisker is p90. Raw data in `media/erosion/erosion_timing_full_512.csv`.*
 
 ### Rendering and weather
 
 <!-- TODO Final (Lilian): add rendering with culling on and off. -->
 
-Main render pass, RTX 3090 Ti at 2290 x 1118. Clouds are most of the cost.
+Main render pass, RTX 3090 Ti at 1842 x 899, 10th percentile of 250 frames in 5 rounds per setup. The 10th percentile is used here instead of the median because it was more stable between runs: the median of one setup moved by 0.23 ms while its 10th percentile moved by 0.01 ms. The slower frames seem to come in bursts that can cover much of a setup's frames. The numbers are likely closer to the cost without interference than to a typical frame. The erosion step uses the median, because its slow samples barely move it: without the samples that contain a spike, the median step is still 0.128 ms.
 
 | setup | ms |
 | --- | --- |
-| terrain and plants, no weather | 1.44 |
-| rain, 20k drops | 1.70 |
-| snow, 24k flakes | 1.68 |
-| clouds, 3 layers (the default) | 2.03 |
+| terrain and plants, clouds hidden | 0.42 |
+| rain, 20k drops | 0.47 |
+| snow, 24k flakes | 0.44 |
+| cloud shadows only, layers not drawn | 0.79 |
+| clouds, 1 layer | 0.95 |
+| clouds, 3 layers (the default) | 1.24 |
+| clouds, 5 layers | 1.55 |
+| 3 layers + rain 20k, everywhere | 1.30 |
+| 3 layers + rain 20k, under clouds | 1.26 |
+| 3 layers + snow 24k, under clouds | 1.27 |
+
+*`?renderbench=250` with Chrome's WebGPU developer features flag on. Before each setup the bench runs 60 frames of the heaviest setup, 5 cloud layers with 20k drops everywhere. Without that, a light setup measured after other light ones read about 15% slower, which made rain appear to cost three times as much while the clouds were hidden.*
+
+With the clouds on, they are about two thirds of the pass. Their shadows on the terrain and water take about 0.37 ms, more than two cloud layers, probably because every terrain fragment evaluates `cloudDensity()` once. Each layer adds about 0.15 ms. 20,000 raindrops add about 0.05 ms and 24,000 snowflakes about 0.02 ms. Restricting rain to the area under the clouds made little difference, 1.30 ms with rain everywhere and 1.26 ms with rain under clouds. While the clouds are hidden the shadow lookup is skipped.
+
+Computing the flowers' cloud shadow once per plant in the compact pass, instead of once per vertex, took 0.08 to 0.17 ms off the render pass in every setup. This was measured before the flowers had a far detail level, when every flower was drawn with 1,092 vertices. The per-plant lookup now runs in the compact pass, which this bench does not time.
 
 ### Flowers drawn
 
@@ -476,6 +512,11 @@ Rain moves pink and yellow in opposite directions, because pink needs wet ground
 - Snow under a clear sky: the snow pass kept storing rain where the clouds had left none
 - Flat flower heads: petals ignored the stem's bend
 - Flickering wet ground: now blurred and averaged over time
+- Flickering shorelines: the water depth at the shore changes every step. Drawing a running average reduces the flicker, but some remains
+- Sloshing lakes: waves in lakes did not decay. Friction in deep water damps them, but some movement remains
+- Flowers in ponds: plants were drawn under standing water, now left out of the instance list
+- Shadows without clouds: hidden clouds still cast shadows, until their alpha was uploaded as 0
+- Rain that looked expensive: in the render bench a light setup measured after other light ones read about 15% slower, so rain appeared to cost three times as much, until each setup was preceded by the heaviest one
 
 ## Data layout
 
@@ -493,6 +534,31 @@ Rain moves pink and yellow in opposite directions, because pink needs wet ground
 - water depth: `r32float` texture written by the erosion export pass, averaged over time, read by the terrain and the plant list
 - `CloudParams`: 40-byte uniform with offset, cover, scale, alpha, height, size, layer count, spacing and the rain map view flag, bound by every pass that calls `cloudDensity()`
 - indirect draw args for the near and the far flowers, 16 bytes each, instance counts filled on the GPU
+
+</details>
+
+## Glossary
+
+<details>
+<summary>Terms used in this README</summary>
+
+| term | meaning here |
+| --- | --- |
+| compact pass | the plant list pass (`compact.wgsl`): writes every living, visible plant into the `PlantInstance` buffer, near plants from the front and far ones from the back, for the two indirect draws. It also culls plants and computes each plant's cloud shadow |
+| linked / cut | a stage input in the Stages panel is linked when it follows its source through a mapping, and cut when its own slider sets it |
+| fBm | fractional Brownian motion: several octaves of noise summed, each at a higher frequency and lower amplitude. The clouds use it for their density |
+| domain warping | offsetting the noise lookup position by another noise, which gives the cloud shapes a swirled look |
+| virtual pipe | the shallow-water model of Mei et al. 2007: each cell has a pipe to each of its four neighbors, and the flow in a pipe is driven by the difference in water surface height |
+| ping-pong textures | two copies of the sim state: each pass reads one and writes the other, and the roles swap afterward |
+| semi-Lagrangian advection | moving a quantity by tracing each cell back along the velocity and sampling there. It is stable but does not conserve mass, which is why the sediment transport was replaced |
+| talus angle | the steepest slope that loose material holds. Thermal erosion moves material down slopes steeper than this |
+| soil creep | a slow movement of soil down every slope, however shallow, added so that the ground between channels also wears down |
+| sim step, sim seconds | one step of the erosion sim advances it by `dt` sim seconds: 0.05 by default, lowered to about 0.044 on the 1024 grid by the stability limit. At 2 steps per frame and 60 fps the sim runs about 6 sim seconds per real second |
+| indirect draw | a draw call whose instance count is read from a GPU buffer, so the compact pass can set the number of plants to draw without a readback to the CPU |
+| frustum culling | skipping objects outside the camera's view volume. Plants are tested against the six frustum planes (Gribb and Hartmann 2001) and also skipped when they cover less than about a pixel |
+| X-Toon | a toon shader (Barla et al. 2006) that looks up a 2D tone texture by lighting and by a second value such as distance, used for the flowers and the terrain |
+| p10, p90 | the 10th and 90th percentile: 10% of the samples are faster than p10, and 10% are slower than p90 |
+| timestamp query | a WebGPU feature that records GPU times at the start and end of a pass. Chrome rounds them coarsely unless its WebGPU developer features flag is on |
 
 </details>
 
