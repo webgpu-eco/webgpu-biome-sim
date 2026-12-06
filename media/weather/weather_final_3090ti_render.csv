@@ -1,0 +1,14 @@
+setup,note,median,p10,p90
+"terrain and plants, no weather","0 drops, 10369 flowers",0.435,0.43,0.794
+rain 1.2k,"1200 drops, 10389 flowers",0.438,0.433,0.8
+rain 5k,"5000 drops, 10361 flowers",0.445,0.44,0.738
+rain 20k,"20000 drops, 10354 flowers",0.48,0.474,0.845
+snow 24k,"24000 drops, 10341 flowers",0.452,0.445,0.818
+"cloud shadows, layers not drawn","0 drops, 10409 flowers",0.817,0.813,1.189
+"clouds, 1 layer","0 drops, 10517 flowers",0.972,0.969,1.362
+"clouds, 3 layers","0 drops, 10619 flowers",1.285,1.278,1.878
+"clouds, 5 layers","0 drops, 10694 flowers",1.605,1.593,2.192
+"3 layers + rain 20k, everywhere","20000 drops, 10256 flowers",1.322,1.315,1.903
+"3 layers + rain 20k, under clouds","20000 drops, 10665 flowers",1.297,1.287,1.881
+"3 layers + snow 24k, everywhere","24000 drops, 10221 flowers",1.299,1.293,1.775
+"3 layers + snow 24k, under clouds","24000 drops, 10430 flowers",1.298,1.292,1.896

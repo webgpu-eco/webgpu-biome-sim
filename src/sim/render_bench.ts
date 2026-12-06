@@ -159,7 +159,9 @@ export class RenderBench {
     console.table(rows);
     if (this.csv) {
       const keys = Object.keys(rows[0]) as (keyof (typeof rows)[number])[];
-      const text = [keys.join(','), ...rows.map((r) => keys.map((k) => r[k]).join(','))].join('\n');
+      // a label or a note with a comma in it is quoted, so it stays one column
+      const cell = (v: string | number) => (/[",]/.test(`${v}`) ? `"${`${v}`.replace(/"/g, '""')}"` : `${v}`);
+      const text = [keys.join(','), ...rows.map((r) => keys.map((k) => cell(r[k])).join(','))].join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
       a.download = 'render_bench.csv';
