@@ -89,6 +89,9 @@ function renderPipeline(code: string, budget?: typeof FLOWER_BUDGET) {
   });
 }
 
+// One ?renderbench weather setup, see benchSetups().
+type Weather = { show: boolean; shadowsOnly: boolean; layers: number; cover: number; snow: number; under: boolean; drops: number };
+
 export class EcosystemTrack implements Track {
   settings = {
     seed: 1,
@@ -167,7 +170,14 @@ export class EcosystemTrack implements Track {
       },
     },
   });
-  private bench = RenderBench.fromUrl(() => (query.get('setups') === 'flowers' ? this.flowerSetups() : this.benchSetups()));
+  private bench = RenderBench.fromUrl(
+    () => (query.get('setups') === 'flowers' ? this.flowerSetups() : this.benchSetups()),
+    // Before each weather setup, the heaviest one: five cloud layers and their shadows, with
+    // rain everywhere. The flower setups are timed without it.
+    query.get('setups') === 'flowers'
+      ? undefined
+      : () => this.applyWeather({ show: true, shadowsOnly: false, layers: 5, cover: 0.4, snow: 0, under: false, drops: 20000 }),
+  );
   // ?bench=N times these four passes on the GPU, see erosion_bench.ts
   private timer = PassTimer.fromUrl(['snow', 'plant step', 'census', 'plant list'], {
     stepPasses: 4,
@@ -282,6 +292,12 @@ export class EcosystemTrack implements Track {
     this.wind.addGui(gui);
     this.flowers.addGui(gui);
     this.erosion.addGui(gui.addFolder('Erosion'), false);
+    // ?bench=N times the erosion passes as they run in the full scene, see erosion_bench.ts
+    this.erosion.bench = PassTimer.fromUrl(ErosionSim.PASS_NAMES, {
+      stepPasses: 6, // one sim step; export runs once per frame
+      label: `erosion in the full scene, ${GRID}x${GRID}, ${this.erosion.sim.stepsPerFrame} steps/frame`,
+      file: `erosion_timing_full_${GRID}.csv`,
+    });
     // Its own panel on the left: the stages and what connects them. Last, because it
     // looks up the sliders the others added.
     addStagesPanel(this.stages, gui);
@@ -340,33 +356,37 @@ export class EcosystemTrack implements Track {
     return [0.2, 0.5, 1, 2, 3.3].flatMap((spawnRate) => [set(spawnRate, false), set(spawnRate, true)]);
   }
 
+  // ?renderbench: puts the weather into one setup.
+  private applyWeather(w: Weather) {
+    // Nothing may follow the season while a setup is being timed.
+    for (const input of this.stages.inputs) if (input.mapping) input.set(false);
+    this.clouds.params.show = w.show;
+    this.clouds.shadowsOnly = w.shadowsOnly;
+    this.clouds.params.layers = w.layers;
+    this.clouds.params.cover = w.cover;
+    this.rain.params.snow = w.snow;
+    this.rain.params.underClouds = w.under;
+    this.rain.dropsOverride = w.drops;
+  }
+
   // ?renderbench: the weather setups the render pass is timed under. Drop counts are
-  // set directly, so they do not depend on the erosion rain rate.
+  // set directly, so they do not depend on the erosion rain rate. Each row only names
+  // what it changes from the row above; the bench primes the GPU between setups, so
+  // every setup is applied in full.
   private benchSetups(): BenchSetup[] {
-    type Weather = { show?: boolean; layers?: number; cover?: number; snow?: number; under?: boolean; drops?: number };
-    const set = (label: string, w: Weather): BenchSetup => ({
-      label,
-      note: () => `${this.rain.drops} drops`,
-      apply: () => {
-        // Nothing may follow the season while a setup is being timed.
-        for (const input of this.stages.inputs) if (input.mapping) input.set(false);
-        const c = this.clouds.params;
-        const r = this.rain.params;
-        if (w.show !== undefined) c.show = w.show;
-        if (w.layers !== undefined) c.layers = w.layers;
-        if (w.cover !== undefined) c.cover = w.cover;
-        if (w.snow !== undefined) r.snow = w.snow;
-        if (w.under !== undefined) r.underClouds = w.under;
-        if (w.drops !== undefined) this.rain.dropsOverride = w.drops;
-      },
-    });
+    let state: Weather = { show: false, shadowsOnly: false, layers: 3, cover: 0.4, snow: 0, under: true, drops: 0 };
+    const set = (label: string, change: Partial<Weather>): BenchSetup => {
+      const w = (state = { ...state, ...change });
+      return { label, note: () => `${this.rain.drops} drops, ${this.drawn.near + this.drawn.far} flowers`, apply: () => this.applyWeather(w) };
+    };
     return [
-      set('terrain and plants, no weather', { show: false, snow: 0, drops: 0 }),
+      set('terrain and plants, no weather', {}),
       set('rain 1.2k', { drops: 1200 }),
       set('rain 5k', { drops: 5000 }),
       set('rain 20k', { drops: 20000 }),
       set('snow 24k', { snow: 1, drops: 24000 }),
-      set('clouds, 1 layer', { show: true, layers: 1, cover: 0.4, snow: 0, drops: 0 }),
+      set('cloud shadows, layers not drawn', { show: true, shadowsOnly: true, snow: 0, drops: 0 }),
+      set('clouds, 1 layer', { shadowsOnly: false, layers: 1 }),
       set('clouds, 3 layers', { layers: 3 }),
       set('clouds, 5 layers', { layers: 5 }),
       set('3 layers + rain 20k, everywhere', { layers: 3, under: false, drops: 20000 }),
