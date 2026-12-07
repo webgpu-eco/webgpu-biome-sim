@@ -310,7 +310,7 @@ The `water` view shows the depth in four bands.
 
 #### Terrain shading
 
-Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.
+Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.  The stylized shading is referenced from X-Toon (2006), which extends "traditional" toon shading from a 1D tonemap to a 2D texture, where the second dimension stores tone detailing.  The "banding" effect is clearer when closer, and at longer distances, falls off into a distance haze.  One texture layer exists per season, with user-editable tone palettes.  When stylized, cast shadows and occluded valleys will fall off into darker bands; without stylization, shadows contribute to diffuse and occlusion contributes to ambient lighting.
 
 <img width="380" height="283" alt="seasoncycle-ezgif com-video-to-gif-converter" src="https://github.com/user-attachments/assets/b1b1eb84-35f1-4dad-b3d0-bcd74613af5f" />
 
