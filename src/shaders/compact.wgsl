@@ -26,10 +26,12 @@ struct DrawArgs {
 // move every frame instead of jumping once per step
 // lifespan: same value the step uses
 // farPixels: a plant with a smaller bounding radius on screen is far, 0 = none are
+// cull: 0 keeps the plants outside the view and the ones under a pixel, to measure what culling saves
 struct Anim {
   stepPhase: f32,
   lifespan: u32,
-  farPixels: f32
+  farPixels: f32,
+  cull: u32
 }
 
 // Bounding radius (pixels)
@@ -132,17 +134,18 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       // Cull before slot because culled plants will never be drawn
     let radius = fp.boundRadius * size;
     let center = pos + vec3f(0.0, fp.boundCenterY * size, 0.0);
-    if (outsideFrustum(center, radius)) {
+    let culling = anim.cull != 0u;
+    if (culling && outsideFrustum(center, radius)) {
       continue;
     }
 
     let pixels = radius * cam.pixelScale / max(distance(center, cam.pos), 1e-3);
 
-    if (pixels < CULL_PIXELS) {
+    if (culling && pixels < CULL_PIXELS) {
       continue;
     }
 
-    let fade = smoothstep(CULL_PIXELS, FADE_PIXELS, pixels);
+    let fade = select(1.0, smoothstep(CULL_PIXELS, FADE_PIXELS, pixels), culling);
 
     let far = pixels < anim.farPixels;
     let n = atomicAdd(&draws[u32(far)].instanceCount, 1u);

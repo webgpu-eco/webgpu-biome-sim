@@ -1,0 +1,11 @@
+setup,note,median,p10,p90
+spawn 0.2 culling off,0 near 4236 far,0.326,0.322,0.33
+spawn 0.2 culling on,0 near 4191 far,0.326,0.322,0.332
+spawn 0.5 culling off,1 near 10721 far,0.444,0.44,0.451
+spawn 0.5 culling on,1 near 10621 far,0.445,0.441,0.45
+spawn 1 culling off,6 near 21528 far,0.643,0.639,0.647
+spawn 1 culling on,6 near 21324 far,0.643,0.639,0.664
+spawn 2 culling off,10 near 43504 far,1.073,1.047,1.346
+spawn 2 culling on,10 near 43090 far,1.063,1.042,1.335
+spawn 3.3 culling off,16 near 71092 far,1.627,1.582,1.849
+spawn 3.3 culling on,16 near 70447 far,1.619,1.57,1.862
