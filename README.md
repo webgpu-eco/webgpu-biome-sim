@@ -23,7 +23,7 @@
   <a href="#run">Run</a> ·
   <a href="#pipeline-overview">Pipeline</a> ·
   <a href="#performance">Performance</a> ·
-  <a href="#what-went-wrong">What went wrong</a> ·
+  <a href="#debugging">Debugging</a> ·
   <a href="#contributions">Contributions</a>
 </p>
 
