@@ -420,7 +420,7 @@ Each flower is built in the vertex shader from its species parameters, in the sp
 | --- | --- |
 | <img src="media/flowers/flowers_m2_closeup_2.jpg" height="250"> | <img src="media/flowers/flowers_m3_xtoon_1.jpg" height="250"> |
 
-<!-- TODO Final (Lilian): describe flower size per species: a species scaled below 1 is drawn as up to 4 flowers per cell, one scaled above 1 in fewer cells. -->
+Each flower species has a scaling parameter to control the size of an individual flower.  During the compact pass, the plant's size is ultimately multiplied by this value.  The culling sphere also scales with the flower, ensuring that larger flowers will not be clipped early, and smaller flowers will be "dropped" once they are too small.  The flower drawing shader, flower-part culling, and physical deformations (wind sway) are unaffected.  In the simulation, only one plant is permitted per grid cell, so a very small scale might lead to a sparser look.  In compact, each occupied cell is treated as a "patch" of the current species, and draws roughly one over the scale squared of flowers there.  For instance, at half size, a cell will show up to four flowers.  At a doubled size, only around one out of four cells will show a flower.  This helps to balance plant ground coverage.  Flowers belonging in a patch will share the cell's lifecycle information (sprouting, blooming, wilting).
 
 | Scale (0.5) | Scale (1.0) |
 | --- | --- |
