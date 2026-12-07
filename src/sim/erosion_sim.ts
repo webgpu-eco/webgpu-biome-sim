@@ -102,7 +102,7 @@ export class ErosionSim {
     this.water = device.createTexture({
       size: [GRID, GRID],
       format: 'r32float',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST,
     });
 
     // &steps=N overrides stepsPerFrame; a bench run uses it to keep the GPU busy.
@@ -362,8 +362,14 @@ export class ErosionSim {
     this.fluxCur = 0;
     device.queue.writeBuffer(this.heightfieldUniforms, 0, new Float32Array([this.seed]));
     this.dispatch(encoder, this.heightfieldPipeline, this.heightfieldBindGroup);
+    this.clearWater();
     this.dirty = false;
     this.erosionSteps = 0;
+  }
+
+  // Zero the drawn water, so an old lake does not fade out over new terrain or stay on the stub.
+  clearWater() {
+    device.queue.writeTexture({ texture: this.water }, new Float32Array(GRID * GRID), { bytesPerRow: GRID * 4 }, [GRID, GRID]);
   }
 
   // The water passes are explicit: past cellSize / (2 sqrt(pipeCoeff)) the water depth breaks

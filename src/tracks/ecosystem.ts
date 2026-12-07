@@ -260,6 +260,14 @@ export class EcosystemTrack implements Track {
     camera.target = vec3.create(0, 4, 0);
     camera.distance = 105;
     camera.pitch = 0.5;
+    // ?camera=low starts at walking height at the edge of a meadow on the stub terrain,
+    // looking across it, so the flower bench can be run with many flowers near
+    if (query.get('camera') === 'low') {
+      camera.walking = true;
+      camera.target = vec3.create(-44, 4, 2);
+      camera.yaw = -Math.PI / 2;
+      camera.pitch = 0.15;
+    }
 
     const s = this.settings;
     gui.add(s, 'seed', 0, 999, 1).onChange(() => (this.terrainDirty = true));
@@ -414,11 +422,16 @@ export class EcosystemTrack implements Track {
   }
 
   // Stages panel: swap the terrain between the erosion sim and the noise stub while running.
-  // Going back to the sim needs nothing else: it kept its state and exports it every frame.
+  // Going back to the sim needs nothing else: it kept its state and exports it every frame,
+  // so its water fades back in.
   private setTerrainLive(live: boolean) {
     this.useStub = !live;
-    if (live) this.erosion.seed = this.settings.seed;
-    else this.stubDirty = true;
+    if (live) {
+      this.erosion.seed = this.settings.seed;
+    } else {
+      this.stubDirty = true;
+      this.erosion.clearWater(); // the sim stops exporting, so its last lake would stay
+    }
   }
 
   private writeStub(encoder: GPUCommandEncoder) {

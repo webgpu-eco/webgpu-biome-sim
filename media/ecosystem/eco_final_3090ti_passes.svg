@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 392" width="960" height="392" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="960" height="392" rx="8" fill="#ffffff"/>
+<text x="24" y="32" font-size="18" fill="#191919" text-anchor="start" font-weight="600">The four ecosystem passes, per frame</text>
+<text x="24" y="54" font-size="13" fill="#666666" text-anchor="start">Lower is better. RTX 3090 Ti, median of 300 samples, plant step timed every frame.</text>
+<circle cx="201" cy="74" r="5" fill="#257de0"/>
+<text x="212" y="78" font-size="13" fill="#666666" text-anchor="start">snow</text>
+<circle cx="270" cy="74" r="5" fill="#f47230"/>
+<text x="281" y="78" font-size="13" fill="#666666" text-anchor="start">plant step</text>
+<circle cx="387" cy="74" r="5" fill="#00b894"/>
+<text x="398" y="78" font-size="13" fill="#666666" text-anchor="start">census</text>
+<circle cx="472" cy="74" r="5" fill="#f2a600"/>
+<text x="483" y="78" font-size="13" fill="#666666" text-anchor="start">plant list</text>
+<line x1="196.0" x2="196.0" y1="86" y2="332" stroke="#c2c2c2"/>
+<text x="196" y="350" font-size="12" fill="#666666" text-anchor="middle" font-variant-numeric="tabular-nums">0</text>
+<line x1="359.5" x2="359.5" y1="86" y2="332" stroke="#e7e7e7"/>
+<text x="359.5" y="350" font-size="12" fill="#666666" text-anchor="middle" font-variant-numeric="tabular-nums">100</text>
+<line x1="523.0" x2="523.0" y1="86" y2="332" stroke="#e7e7e7"/>
+<text x="523" y="350" font-size="12" fill="#666666" text-anchor="middle" font-variant-numeric="tabular-nums">200</text>
+<line x1="686.5" x2="686.5" y1="86" y2="332" stroke="#e7e7e7"/>
+<text x="686.5" y="350" font-size="12" fill="#666666" text-anchor="middle" font-variant-numeric="tabular-nums">300</text>
+<line x1="850.0" x2="850.0" y1="86" y2="332" stroke="#e7e7e7"/>
+<text x="850" y="350" font-size="12" fill="#666666" text-anchor="middle" font-variant-numeric="tabular-nums">400</text>
+<text x="184" y="116" font-size="13" fill="#191919" text-anchor="end">512 grid, 7K plants</text>
+<rect x="196.0" y="101" width="29.9" height="22" fill="#257de0"><title>snow: 20 us</title></rect>
+<rect x="227.9" y="101" width="34.8" height="22" fill="#f47230"><title>plant step: 22 us</title></rect>
+<rect x="264.7" y="101" width="19.7" height="22" fill="#00b894"><title>census: 13 us</title></rect>
+<rect x="286.4" y="101" width="40.7" height="22" fill="#f2a600"><title>plant list: 26 us</title></rect>
+<text x="335.089" y="116" font-size="12" fill="#191919" text-anchor="start" font-weight="600" font-variant-numeric="tabular-nums">0.08 ms</text>
+<text x="184" y="156" font-size="13" fill="#191919" text-anchor="end">512 grid, 22K plants</text>
+<rect x="196.0" y="141" width="28.1" height="22" fill="#257de0"><title>snow: 18 us</title></rect>
+<rect x="226.1" y="141" width="36.6" height="22" fill="#f47230"><title>plant step: 24 us</title></rect>
+<rect x="264.7" y="141" width="19.7" height="22" fill="#00b894"><title>census: 13 us</title></rect>
+<rect x="286.4" y="141" width="45.6" height="22" fill="#f2a600"><title>plant list: 29 us</title></rect>
+<text x="339.994" y="156" font-size="12" fill="#191919" text-anchor="start" font-weight="600" font-variant-numeric="tabular-nums">0.08 ms</text>
+<text x="184" y="196" font-size="13" fill="#191919" text-anchor="end">512 grid, 73K plants</text>
+<rect x="196.0" y="181" width="28.1" height="22" fill="#257de0"><title>snow: 18 us</title></rect>
+<rect x="226.1" y="181" width="43.1" height="22" fill="#f47230"><title>plant step: 28 us</title></rect>
+<rect x="271.2" y="181" width="18.1" height="22" fill="#00b894"><title>census: 12 us</title></rect>
+<rect x="291.3" y="181" width="88.4" height="22" fill="#f2a600"><title>plant list: 55 us</title></rect>
+<text x="387.736" y="196" font-size="12" fill="#191919" text-anchor="start" font-weight="600" font-variant-numeric="tabular-nums">0.11 ms</text>
+<text x="184" y="236" font-size="13" fill="#191919" text-anchor="end">1024 grid, 28K plants</text>
+<rect x="196.0" y="221" width="54.9" height="22" fill="#257de0"><title>snow: 35 us</title></rect>
+<rect x="252.9" y="221" width="73.4" height="22" fill="#f47230"><title>plant step: 46 us</title></rect>
+<rect x="328.3" y="221" width="68.3" height="22" fill="#00b894"><title>census: 43 us</title></rect>
+<rect x="398.6" y="221" width="83.3" height="22" fill="#f2a600"><title>plant list: 52 us</title></rect>
+<text x="489.924" y="236" font-size="12" fill="#191919" text-anchor="start" font-weight="600" font-variant-numeric="tabular-nums">0.18 ms</text>
+<text x="184" y="276" font-size="13" fill="#191919" text-anchor="end">1024 grid, 86K plants</text>
+<rect x="196.0" y="261" width="56.5" height="22" fill="#257de0"><title>snow: 36 us</title></rect>
+<rect x="254.5" y="261" width="76.6" height="22" fill="#f47230"><title>plant step: 48 us</title></rect>
+<rect x="333.2" y="261" width="69.9" height="22" fill="#00b894"><title>census: 44 us</title></rect>
+<rect x="405.1" y="261" width="107.5" height="22" fill="#f2a600"><title>plant list: 67 us</title></rect>
+<text x="520.662" y="276" font-size="12" fill="#191919" text-anchor="start" font-weight="600" font-variant-numeric="tabular-nums">0.20 ms</text>
+<text x="184" y="316" font-size="13" fill="#191919" text-anchor="end">1024 grid, 284K plants</text>
+<rect x="196.0" y="301" width="58.3" height="22" fill="#257de0"><title>snow: 37 us</title></rect>
+<rect x="256.3" y="301" width="128.6" height="22" fill="#f47230"><title>plant step: 80 us</title></rect>
+<rect x="387.0" y="301" width="60.0" height="22" fill="#00b894"><title>census: 38 us</title></rect>
+<rect x="448.9" y="301" width="300.5" height="22" fill="#f2a600"><title>plant list: 185 us</title></rect>
+<text x="757.409" y="316" font-size="12" fill="#191919" text-anchor="start" font-weight="600" font-variant-numeric="tabular-nums">0.34 ms</text>
+<text x="523" y="374" font-size="12" fill="#666666" text-anchor="middle">microseconds, stacked</text>
+</svg>
