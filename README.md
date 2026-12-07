@@ -69,7 +69,8 @@ Open `http://localhost:5173/`. Needs a browser with WebGPU (Chrome 113+).
 | `&bench=300&steps=10&warmup=600&csv` | time each erosion pass (ecosystem, erosion) |
 | `&bench=300&spawn=1&terrain=stub&csv` | time the snow, plant step, census and plant list passes, with `spawn` setting how densely the map is planted (ecosystem) |
 | `?renderbench=100&setups=flowers` | time the main render pass against the number of flowers, with one detail level and with two (ecosystem) |
-| `&camera=low` | start at walking height at the edge of a meadow on the stub terrain, for the flower bench (ecosystem) |
+| `?renderbench=100&setups=culling` | the same pass with the plant list pass culling switched off and on (ecosystem) |
+| `&camera=low` | start at walking height at the edge of a meadow on the stub terrain, for the flower and culling benches (ecosystem) |
 | `&tile=N` | cells summed per thread in the population census, default 2 (ecosystem) |
 | `?renderbench=250` | time the main render pass for each weather setup, printed to the console (ecosystem) |
 | `?probe` | log grid totals of land, sediment and water once a second |
@@ -450,8 +451,6 @@ In 7 of the 300 samples one pass took 0.26 to 1.7 ms, export six times and therm
 
 ### Rendering and weather
 
-<!-- TODO Final (Lilian): add rendering with culling on and off. -->
-
 Main render pass at 2048 x 983, 10th percentile of 250 frames in 5 rounds per setup, with about 10,400 flowers drawn in every setup (see Flowers drawn below for how the pass grows with their number). The 10th percentile is used here instead of the median because it was more stable between runs: the median of one setup moved by 0.23 ms while its 10th percentile moved by 0.01 ms. The slower frames seem to come in bursts that can cover much of a setup's frames. The numbers are likely closer to the cost without interference than to a typical frame. The erosion step uses the median, because its slow samples barely move it: without the samples that contain a spike, the median step is still 0.128 ms.
 
 | setup | ms |
@@ -475,7 +474,7 @@ Computing the flowers' cloud shadow once per plant in the plant list pass, inste
 
 ### Flowers drawn
 
-The plant list pass sorts the flowers into a near and a far list, and a far flower is drawn with 252 vertices where a near one takes 1,092 (see On the GPU, under Ecosystem). The chart is the main render pass against the number of flowers drawn, with the weather off, from the default camera above the whole map, where nearly every flower is small enough on screen to be far. The denser setups plant every cell a species can live on, which is several times what the sim settles at by itself.
+The plant list pass sorts the flowers into a near and a far list, and a far flower is drawn with 252 vertices where a near one takes 1,092 (see On the GPU, under Ecosystem). The flowers are timed from two cameras, here and under Culling: the default camera above the whole map, where nearly every flower is small enough on screen to be far, and the low camera (`&camera=low`), at walking height at the edge of a meadow and looking across it. The chart is the main render pass against the number of flowers drawn from the default camera, with the weather off. The denser setups plant every cell a species can live on, which is several times what the sim settles at by itself.
 
 <img src="media/ecosystem/eco_final_3090ti_flower_count.svg" width="720">
 
@@ -486,9 +485,9 @@ The plant list pass sorts the flowers into a near and a far list, and a far flow
 | 1024 | 83,359 | 7.60 ms | 2.34 ms |
 | 1024 | 275,312 | 22.83 ms | 5.85 ms |
 
-With the far level the pass is 3.5 to 3.9 times faster at the densest setups, and 275,000 flowers on the 1024 grid fit in 5.9 ms. This is the best case: from this camera almost every flower is far, for example 6 near and 21,324 far at 512 with `spawn` 1.
+From the default camera the far level makes the pass 3.5 to 3.9 times faster at the densest setups, and 275,000 flowers on the 1024 grid fit in 5.9 ms. This is the best case, since almost every flower is far, for example 6 near and 21,324 far at 512 with `spawn` 1.
 
-With the camera at walking height at the edge of a meadow, looking across it, fewer flowers are in view and about 39% of them are near. Near flowers still take 1,092 vertices each, so the gain is smaller: from `spawn` 1 up the pass is 1.6 to 1.8 times faster with the far level, and in the sparsest setups only 1.2 to 1.5 times.
+From the low camera fewer flowers are in view and about 39% of them are near. Near flowers still take 1,092 vertices each, so the gain is smaller: from `spawn` 1 up the pass is 1.6 to 1.8 times faster with the far level, and in the sparsest setups only 1.2 to 1.5 times.
 
 | grid | flowers drawn | of them near | one detail level | near and far |
 | --- | --- | --- | --- | --- |
@@ -497,7 +496,26 @@ With the camera at walking height at the edge of a meadow, looking across it, fe
 | 1024 | 53,229 | 21,107 | 5.20 ms | 3.16 ms |
 | 1024 | 175,927 | 68,690 | 14.82 ms | 8.67 ms |
 
-*`?renderbench=100&setups=flowers&terrain=stub` at 2048 x 983 with 4x MSAA, median of 100 frames per setup, and the same with `&camera=low` for the second table. Raw data from above in [512](media/ecosystem/eco_final_3090ti_flower_count_512.csv) and [1024](media/ecosystem/eco_final_3090ti_flower_count_1024.csv), and from the meadow in [512](media/ecosystem/eco_final_3090ti_flower_count_low_512.csv) and [1024](media/ecosystem/eco_final_3090ti_flower_count_low_1024.csv).*
+*`?renderbench=100&setups=flowers&terrain=stub` at 2048 x 983 with 4x MSAA, median of 100 frames per setup, and the same with `&camera=low` for the low camera. Raw data for the default camera in [512](media/ecosystem/eco_final_3090ti_flower_count_512.csv) and [1024](media/ecosystem/eco_final_3090ti_flower_count_1024.csv), and for the low camera in [512](media/ecosystem/eco_final_3090ti_flower_count_low_512.csv) and [1024](media/ecosystem/eco_final_3090ti_flower_count_low_1024.csv).*
+
+### Culling
+
+The plant list pass leaves out the plants outside the view and the ones smaller than about a pixel on screen. The table is the main render pass with that switched off and on (`culling` in the panel), with both detail levels and the weather off, from the same two cameras.
+
+| camera | grid | flowers drawn without culling | with culling | render pass without | with |
+| --- | --- | --- | --- | --- | --- |
+| low | 512 | 21,534 | 13,545 | 1.17 ms | 1.00 ms |
+| low | 512 | 71,108 | 45,192 | 3.27 ms | 2.65 ms |
+| low | 1024 | 84,096 | 53,229 | 4.19 ms | 3.22 ms |
+| low | 1024 | 277,809 | 175,927 | 11.91 ms | 8.65 ms |
+| default | 512 | 71,108 | 70,463 | 1.63 ms | 1.62 ms |
+| default | 1024 | 277,809 | 275,312 | 5.82 ms | 5.80 ms |
+
+Without culling every living plant is drawn, so both cameras draw the same number of flowers. From the low camera, with much of the map behind it, culling removes about 37% of the flowers and the pass is 14 to 27% shorter. Most of the removed flowers were on the near list, 21,796 of 25,916 at 512 with `spawn` 3.3, since a plant close behind the camera still counts as near. From the default camera the whole map is in view, culling removes under 1% of the flowers, and the pass takes the same time either way.
+
+Separately from culling, the vertex shader drops the leaves, petals and center of a flower when they are too small on screen, in both columns. This saves rasterization and pixel work but not vertex work, since the vertices of a dropped part are still processed, and it was not timed on its own.
+
+*`?renderbench=100&setups=culling&terrain=stub` at 2048 x 983 with 4x MSAA, median of 100 frames per setup, and the same with `&camera=low` for the low camera. The table shows `spawn` 1 and 3.3 from the low camera and 3.3 from the default camera, and the CSVs also hold 0.2, 0.5 and 2. Raw data for the default camera in [512](media/ecosystem/eco_final_3090ti_culling_512.csv) and [1024](media/ecosystem/eco_final_3090ti_culling_1024.csv), and for the low camera in [512](media/ecosystem/eco_final_3090ti_culling_low_512.csv) and [1024](media/ecosystem/eco_final_3090ti_culling_low_1024.csv).*
 
 ### Ecosystem passes
 
@@ -532,7 +550,7 @@ Each row changes one setting from the defaults and gives the plant count at mids
 
 Rain moves pink and yellow in opposite directions, because pink needs wet ground and yellow needs dry ground. With thirst off pink has 28% more plants, which is the water its neighbors were taking from it. The last row is the same wind with the seeds made to ignore it, and the 6% it gains is what the drift costs, since a patch that only seeds downwind leaves its upwind side thin.
 
-## What went wrong
+## Debugging
 
 | Pillars: erosion alone, then with thermal erosion | Needles: no soil creep, then with it |
 | --- | --- |
@@ -619,13 +637,13 @@ Rain moves pink and yellow in opposite directions, because pink needs wet ground
 
 | | area | work |
 | --- | --- | --- |
-| Anna Dai | terrain, weather, nodes | erosion sim and integrating it into the ecosystem, conservative sediment transport, open sea edges, standing water, clouds, rain and snowfall, rain under clouds in the sim, cloud shadows, seasonal sky and fog, stage editor |
+| Anna Dai | terrain, weather, nodes | erosion sim and integrating it into the ecosystem, conservative sediment transport, open sea edges, standing water, clouds, rain and snowfall, rain under clouds in the sim, cloud shadows, seasonal sky and fog, stage editor, the timings in Performance |
 | Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, wet ground smoothing, flower size per species |
 | Ximing Luo | ecosystem, seasons, snow | ecosystem rules, walking, wind, population census, soil creep and erosion time-step limit, season clock and temperature, snow cover and melt, dormancy and competition, seeds on the wind, root hold, snow under cloud, near and far detail levels, the 1024 grid, ecosystem benchmarks |
 
 ## Milestones
 
-The project started as the three separate tracks planned in the [pitch](milestones/pitch.pdf), one per person, and was merged into one scene at Milestone 2.
+The project started as the three separate tracks planned in the [pitch](milestones/pitch.pdf), one per person, and was merged into one scene at Milestone 2. We expanded the project scope originally pitched after Milestone 1 presentation, so that it includes more shading and features like seasons.
 
 | Erosion (Anna) | Ecosystem (Ximing) | Flowers (Lilian) |
 | --- | --- | --- |
@@ -638,7 +656,7 @@ The project started as the three separate tracks planned in the [pitch](mileston
 | M1, Nov 11 | hydraulic and thermal erosion | one parametric flower | four species that spread and die | [write-up](milestones/M1.md), [slides](milestones/M1_slides.pdf) |
 | M2, Nov 18 | live erosion under the plants, clouds, rain | lifecycle animation, petal shading, culling | walking, wind, population census | [write-up](milestones/M2.md), [slides](milestones/M2_slides.pdf) |
 | M3, Nov 30 | season sky and fog, rain and snow under clouds, stage editor | X-Toon shading, terrain feature maps | season clock, snow and melt, dormancy and competition | [write-up](milestones/M3.md), [slides](milestones/M3_slides.pdf) |
-| Final, Dec 6 | rain under clouds in the sim, standing water, cloud shadows | flower size per species | seeds on the wind, roots that hold the soil, snow under cloud, detail levels and a 1024 grid | [slides](https://docs.google.com/presentation/d/1t90biU_fPleChhjiTTj1dU3P7wTnGgUFTy0cQyKp5j8/edit?usp=sharing) |
+| Final, Dec 6 | rain under clouds in the sim, standing water, cloud shadows, performance measurements | flower size per species | seeds on the wind, roots that hold the soil, snow under cloud, detail levels and a 1024 grid | [slides](https://docs.google.com/presentation/d/1t90biU_fPleChhjiTTj1dU3P7wTnGgUFTy0cQyKp5j8/edit?usp=sharing) |
 
 ## References
 

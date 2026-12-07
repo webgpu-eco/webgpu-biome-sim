@@ -106,6 +106,7 @@ export class EcosystemTrack implements Track {
     stepsPerSecond: 10,
     view: 'shaded',
     showPlants: true,
+    culling: true, // off draws every living plant, see Anim in compact.wgsl
     freezeCulling: false,
     detailLevels: true,
     farPixels: 32, // see Anim in compact.wgsl
@@ -172,10 +173,10 @@ export class EcosystemTrack implements Track {
     },
   });
   private bench = RenderBench.fromUrl(
-    () => (query.get('setups') === 'flowers' ? this.flowerSetups() : this.benchSetups()),
+    () => (query.get('setups') === 'flowers' ? this.flowerSetups() : query.get('setups') === 'culling' ? this.cullingSetups() : this.benchSetups()),
     // Before each weather setup, the heaviest one: five cloud layers and their shadows, with
     // rain everywhere. The flower setups are timed without it.
-    query.get('setups') === 'flowers'
+    query.get('setups') === 'flowers' || query.get('setups') === 'culling'
       ? undefined
       : () => this.applyWeather({ show: true, shadowsOnly: false, layers: 5, cover: 0.4, snow: 0, under: false, drops: 20000 }),
   );
@@ -284,6 +285,7 @@ export class EcosystemTrack implements Track {
     gui.add(this.panel, 'visible').name('showPopulation');
     gui.add({ reseed: () => (this.stateDirty = true) }, 'reseed');
     gui.add(camera, 'walking').name('walk (WASD)');
+    gui.add(this.settings, 'culling');
     gui.add(this.settings, 'freezeCulling');
     const detail = gui.addFolder('Detail levels').close();
     detail.add(s, 'detailLevels');
@@ -360,6 +362,24 @@ export class EcosystemTrack implements Track {
         this.rain.dropsOverride = 0;
         this.stateDirty ||= s.spawnRate !== spawnRate;
         Object.assign(s, { spawnRate, detailLevels });
+      },
+    });
+    return [0.2, 0.5, 1, 2, 3.3].flatMap((spawnRate) => [set(spawnRate, false), set(spawnRate, true)]);
+  }
+
+  // ?renderbench&setups=culling: the render pass with the plant list pass culling and not,
+  // both with two detail levels. No weather. With &camera=low much of the map is behind the
+  // camera; from the default camera all of it is in view and only the pixel test removes plants.
+  private cullingSetups(): BenchSetup[] {
+    const s = this.settings;
+    const set = (spawnRate: number, culling: boolean): BenchSetup => ({
+      label: `spawn ${spawnRate} culling ${culling ? 'on' : 'off'}`,
+      note: () => `${this.drawn.near} near ${this.drawn.far} far`,
+      apply: () => {
+        this.clouds.params.show = false;
+        this.rain.dropsOverride = 0;
+        this.stateDirty ||= s.spawnRate !== spawnRate;
+        Object.assign(s, { spawnRate, culling, detailLevels: true });
       },
     });
     return [0.2, 0.5, 1, 2, 3.3].flatMap((spawnRate) => [set(spawnRate, false), set(spawnRate, true)]);
@@ -494,6 +514,7 @@ export class EcosystemTrack implements Track {
     new Float32Array(this.animData)[0] = Math.min(this.stepBudget, 1);
     new Uint32Array(this.animData)[1] = this.settings.lifespan;
     new Float32Array(this.animData)[2] = this.settings.detailLevels ? this.settings.farPixels : 0;
+    new Uint32Array(this.animData)[3] = +this.settings.culling;
 
     device.queue.writeBuffer(this.animParams, 0, this.animData);
     
