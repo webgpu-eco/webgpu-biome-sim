@@ -506,7 +506,7 @@ The plant list pass sorts the flowers into a near and a far list, and a far flow
 | 1024 | 83,359 | 7.60 ms | 2.34 ms |
 | 1024 | 275,312 | 22.83 ms | 5.85 ms |
 
-From the default camera the far level makes the pass 3.5 to 3.9 times faster at the densest setups, and 275,000 flowers on the 1024 grid fit in 5.9 ms. This is the best case, since almost every flower is far, for example 6 near and 21,324 far at 512 with `spawn` 1.
+From the default camera the far level makes the pass 3.5 to 3.9 times faster at the densest setups, and 275,000 flowers on the 1024 grid fit in 5.8 ms. This is the best case, since almost every flower is far, for example 6 near and 21,324 far at 512 with `spawn` 1.
 
 From the low camera fewer flowers are in view and about 39% of them are near. Near flowers still take 1,092 vertices each, so the gain is smaller: from `spawn` 1 up the pass is 1.6 to 1.8 times faster with the far level, and in the sparsest setups only 1.2 to 1.5 times.
 
