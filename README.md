@@ -441,7 +441,7 @@ Each flower species has a scaling parameter to control the size of an individual
 | --- | --- |
 | <img height="300" alt="image" src="https://github.com/user-attachments/assets/86503365-c870-4f53-915a-a0db5ff54947" /> | <img height="300" alt="image" src="https://github.com/user-attachments/assets/d3c20aaa-1c7e-4078-8c68-4f08d69342ba" /> |
 
-In the simulation, only one plant is permitted per grid cell, so a very small scale might lead to a sparser look.  In compact, each occupied cell is treated as a "patch" of the current species, and draws roughly one over the scale squared of flowers there.  For instance, at half size, a cell will show up to four flowers.  At a doubled size, only around one out of four cells will show a flower.  This helps to balance plant ground coverage.  Flowers belonging in a patch will share the cell's lifecycle information (sprouting, blooming, wilting).
+In the simulation, only one plant is permitted per grid cell, so a very small scale might lead to a sparser look.  In compact, each occupied cell is treated as a "patch" of the current species, and draws roughly `1 / (scale^2)` (one over the scale squared of flowers there).  For instance, at half size, a cell will show up to four flowers.  At a doubled size, only around one out of four cells will show a flower.  This helps to balance plant ground coverage.  Flowers belonging in a patch will share the cell's lifecycle information (sprouting, blooming, wilting).
 
 ## Performance
 
