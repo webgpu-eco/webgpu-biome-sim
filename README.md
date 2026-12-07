@@ -661,6 +661,8 @@ Rain moves pink and yellow in opposite directions, because pink needs wet ground
 | Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, seasonal sun elevations, wet ground shading and smoothing, flower scaling per species |
 | Ximing Luo | ecosystem, seasons, snow | ecosystem rules, walking, wind, population census, soil creep and erosion time-step limit, season clock and temperature, snow cover and melt, dormancy and competition, seeds on the wind, root hold, snow under cloud, near and far detail levels, the 1024 grid, ecosystem benchmarks |
 
+Thanks to everyone in CIS 5650 who gave us feedback along the way, and to the people outside the class who got us through.
+
 ## Milestones
 
 The project started as the three separate tracks planned in the [pitch](milestones/pitch.pdf), one per person, and was merged into one scene at Milestone 2. We expanded the project scope originally pitched after Milestone 1 presentation, so that it includes more shading and features like seasons.
