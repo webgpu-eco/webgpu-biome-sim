@@ -15,7 +15,7 @@
   <a href="https://webgpu-eco.github.io/webgpu-biome-sim/"><b>[Live demo]</b></a><br>
   CIS 5650 final project, Fall 2026<br>
   Anna Dai (<a href="https://www.linkedin.com/in/nanru-dai-8b33a9261/">LinkedIn</a>, <a href="https://annanrudai.com/">Portfolio</a>) ·
-  Lilian Xiao ·
+  Lilian Xiao (<a href="https://www.linkedin.com/in/lilian-xiao/">LinkedIn</a>, <a href="https://lilianxiao.carrd.co/">Portfolio</a>) ·
   Ximing Luo
 </p>
 
@@ -310,11 +310,24 @@ The `water` view shows the depth in four bands.
 
 #### Terrain shading
 
-<!-- TODO Final (Lilian): expand: how each feature map is computed, X-Toon on the terrain, and the wet ground smoothing that fixed the flicker. -->
+Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.  The stylized shading is referenced from X-Toon (2006), which extends "traditional" toon shading from a 1D tonemap to a 2D texture, where the second dimension stores tone detailing.  The "banding" effect is clearer when closer, and at longer distances, falls off into a distance haze.  One texture layer exists per season, with user-editable tone palettes.  When stylized, cast shadows and occluded valleys will fall off into darker bands; without stylization, shadows contribute to diffuse and occlusion contributes to ambient lighting.
 
-Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.
+<img width="380" height="283" alt="seasoncycle-ezgif com-video-to-gif-converter" src="https://github.com/user-attachments/assets/b1b1eb84-35f1-4dad-b3d0-bcd74613af5f" />
+
+The sun has seasonally-dependent elevations, with smooth blending during seasonal cycling.  Sun visibility contributes to heightfield-based shadows.  Additional quality of shading terrain features are done in a compute pass:
+
+- Sun visibility
+- Ambient occlusion
+- Curvature mapping
+- Ground wetness display
+
+Each frame, a thread per cell computes ray-marched cast shadows.  Ambient occlusion (shown below) is calculated based on angle relative to the horizon; the steepest rise is found amongst 8 directions, and the sine of that angle dictates the portion of sky that becomes blocked.  Curvature mapping is beneficial for ridges and valley cavity shading.
 
 <img src="media/erosion/terrain_m3_occlusion.jpg" width="480">
+
+Paired with stylized shading, terrain acquires darker "banding" that can more realistically follow terrain features.  "Ground wetness" displays a slightly darkened terrain where water has receded, using the moisture map.  The moisture already includes the erosion simulation's average of water depth, so river channels and floodplains created by erosion become "wet" areas.  To mitigate flickering from rapidly changing moisture information, spatial blurring is used in a separate feature pass, using a filter that removes per-cell noise and softens edges.  For time-based smoothing, a running average with a time constant is used to improve blending, independent from framerate.  Therefore, wet ground areas only change when the water level experience a drastic change, such as when rain and erosion are intense.
+
+<img width="659" height="350" alt="image" src="https://github.com/user-attachments/assets/09f38483-90d1-404e-8180-88950db1c97d" />
 
 ### Ecosystem
 
@@ -414,13 +427,21 @@ Covered ground also came out smoother, with peaks and pits a single cell wide do
 
 ### Flowers
 
-Each flower is built in the vertex shader from its species parameters, in the spirit of Kuth et al. 2025: the vertex index decides which part (stem, leaf, center, petal) a vertex belongs to and where it sits on it. Flowers grow, open, wilt and brown over their lifecycle, and are culled by frustum and on-screen size.
+Each flower is built in the vertex shader from its species parameters, in the spirit of Kuth et al. 2025: the vertex index decides which part (stem, leaf, center, petal) a vertex belongs to and where it sits on it. Each flower reads its vertex instance to look up its species for correctly specified parameters.  The indices are separated into "quad" patches, defined by uvs (part length from base to tip and part breadth).  Specific flower parameters are user editable in the GUI: specific part toggling, petal and leaf counts, curving/bending, width/thickness, and more. Flowers grow, open, wilt and brown over their lifecycle, and are culled by frustum and on-screen size.
+
+There are two key culling features: flower culling and per-part culling.  Bounding spheres are computed per-species on the CPU, scaled per plant by size.  A part (such as petals and leaves) is dropped if its on-screen size falls below a part-specific threshold.  The larger culling feature comes from a view-frustum test using Gribb-Hartmann plane extraction, which is relatively cheap, since it avoids inverse matrices and corner calculations.  If a bounding sphere is fully behind any one plane, the entire flower is culled before obtaining an instance slot.
 
 | petal shading | X-Toon shading |
 | --- | --- |
 | <img src="media/flowers/flowers_m2_closeup_2.jpg" height="250"> | <img src="media/flowers/flowers_m3_xtoon_1.jpg" height="250"> |
 
-<!-- TODO Final (Lilian): describe flower size per species: a species scaled below 1 is drawn as up to 4 flowers per cell, one scaled above 1 in fewer cells. -->
+Each flower species has a scaling parameter to control the size of an individual flower.  During the compact pass, the plant's size is ultimately multiplied by this value.  The culling sphere also scales with the flower, ensuring that larger flowers will not be clipped early, and smaller flowers will be "dropped" once they are too small.  The flower drawing shader, flower-part culling, and physical deformations (wind sway) are unaffected.
+
+| Scale (0.5) | Scale (1.0) |
+| --- | --- |
+| <img height="300" alt="image" src="https://github.com/user-attachments/assets/86503365-c870-4f53-915a-a0db5ff54947" /> | <img height="300" alt="image" src="https://github.com/user-attachments/assets/d3c20aaa-1c7e-4078-8c68-4f08d69342ba" /> |
+
+In the simulation, only one plant is permitted per grid cell, so a very small scale might lead to a sparser look.  In compact, each occupied cell is treated as a "patch" of the current species, and draws roughly `1 / (scale^2)` (one over the scale squared of flowers there).  For instance, at half size, a cell will show up to four flowers.  At a doubled size, only around one out of four cells will show a flower.  This helps to balance plant ground coverage.  Flowers belonging in a patch will share the cell's lifecycle information (sprouting, blooming, wilting).
 
 ## Performance
 
@@ -633,12 +654,11 @@ Rain moves pink and yellow in opposite directions, because pink needs wet ground
 </details>
 
 ## Contributions
-<!-- TODO Final (Lilian): update contribution and final milestone below -->
 
 | | area | work |
 | --- | --- | --- |
 | Anna Dai | terrain, weather, nodes | erosion sim and integrating it into the ecosystem, conservative sediment transport, open sea edges, standing water, clouds, rain and snowfall, rain under clouds in the sim, cloud shadows, seasonal sky and fog, stage editor, the timings in Performance |
-| Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, wet ground smoothing, flower size per species |
+| Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, seasonal sun elevations, wet ground shading and smoothing, flower scaling per species |
 | Ximing Luo | ecosystem, seasons, snow | ecosystem rules, walking, wind, population census, soil creep and erosion time-step limit, season clock and temperature, snow cover and melt, dormancy and competition, seeds on the wind, root hold, snow under cloud, near and far detail levels, the 1024 grid, ecosystem benchmarks |
 
 ## Milestones
@@ -654,9 +674,9 @@ The project started as the three separate tracks planned in the [pitch](mileston
 | | Anna | Lilian | Ximing | Resources |
 | --- | --- | --- | --- | --- |
 | M1, Nov 11 | hydraulic and thermal erosion | one parametric flower | four species that spread and die | [write-up](milestones/M1.md), [slides](milestones/M1_slides.pdf) |
-| M2, Nov 18 | live erosion under the plants, clouds, rain | lifecycle animation, petal shading, culling | walking, wind, population census | [write-up](milestones/M2.md), [slides](milestones/M2_slides.pdf) |
-| M3, Nov 30 | season sky and fog, rain and snow under clouds, stage editor | X-Toon shading, terrain feature maps | season clock, snow and melt, dormancy and competition | [write-up](milestones/M3.md), [slides](milestones/M3_slides.pdf) |
-| Final, Dec 6 | rain under clouds in the sim, standing water, cloud shadows, performance measurements | flower size per species | seeds on the wind, roots that hold the soil, snow under cloud, detail levels and a 1024 grid | [slides](https://docs.google.com/presentation/d/1t90biU_fPleChhjiTTj1dU3P7wTnGgUFTy0cQyKp5j8/edit?usp=sharing) |
+| M2, Nov 18 | live erosion under the plants, clouds, rain | lifecycle-driven animation, petal shading, culling | walking, wind, population census | [write-up](milestones/M2.md), [slides](milestones/M2_slides.pdf) |
+| M3, Nov 30 | season sky and fog, rain and snow under clouds, stage editor | stylized X-Toon shading, compute terrain feature maps, moisture shading | season clock, snow and melt, dormancy and competition | [write-up](milestones/M3.md), [slides](milestones/M3_slides.pdf) |
+| Final, Dec 6 | rain under clouds in the sim, standing water, cloud shadows, performance measurements | per-species flower scale multiplier, fix buffer limiting | seeds on the wind, roots that hold the soil, snow under cloud, detail levels and a 1024 grid | [slides](https://docs.google.com/presentation/d/1t90biU_fPleChhjiTTj1dU3P7wTnGgUFTy0cQyKp5j8/edit?usp=sharing) |
 
 ## References
 
