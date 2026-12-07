@@ -16,7 +16,7 @@
   CIS 5650 final project, Fall 2026<br>
   Anna Dai (<a href="https://www.linkedin.com/in/nanru-dai-8b33a9261/">LinkedIn</a>, <a href="https://annanrudai.com/">Portfolio</a>) ·
   Lilian Xiao (<a href="https://www.linkedin.com/in/lilian-xiao/">LinkedIn</a>, <a href="https://lilianxiao.carrd.co/">Portfolio</a>) ·
-  Ximing Luo
+  Ximing Luo (<a href="https://www.linkedin.com/in/ximingluo/">LinkedIn</a>, <a href="https://ximingluo.com">Portfolio</a>)
 </p>
 
 <p align="center">
