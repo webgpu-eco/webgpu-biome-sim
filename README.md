@@ -310,11 +310,15 @@ The `water` view shows the depth in four bands.
 
 #### Terrain shading
 
-<!-- TODO Final (Lilian): expand: how each feature map is computed, X-Toon on the terrain, and the wet ground smoothing that fixed the flicker. -->
-
 Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.
 
 <img src="media/erosion/terrain_m3_occlusion.jpg" width="480">
+
+The sun has seasonally-dependent elevations, with smooth blending during seasonal cycling.  Sun visibility contributes to heightfield-based shadows.  Additional quality of shading terrain features are done in a compute pass; each frame, a thread per cell computes ray-marched cast shadows.  Ambient occlusion (shown above) is calculated based on angle relative to the horizon; the steepest rise is found amongst 8 directions, and the sine of that angle dictates the portion of sky that becomes blocked.  Curvature mapping is beneficial for ridges and valley cavity shading.  Paired with stylized shading, terrain acquires darker "banding" that can more realistically follow terrain features.
+
+"Ground wetness" displays a slightly darkened terrain where water has receded, using the moisture map.  The moisture already includes the erosion simulation's average of water depth, so river channels and floodplains created by erosion become "wet" areas.  To mitigate flickering from rapidly changing moisture information, spatial blurring is used in a separate feature pass, using a filter that removes per-cell noise and softens edges.  For time-based smoothing, a running average with a time constant is used to improve blending, independent from framerate.  Therefore, wet ground areas only change when the water level experience a drastic change, such as when rain and erosion are intense.
+
+<img width="659" height="350" alt="image" src="https://github.com/user-attachments/assets/09f38483-90d1-404e-8180-88950db1c97d" />
 
 ### Ecosystem
 
@@ -642,7 +646,7 @@ Rain moves pink and yellow in opposite directions, because pink needs wet ground
 | | area | work |
 | --- | --- | --- |
 | Anna Dai | terrain, weather, nodes | erosion sim and integrating it into the ecosystem, conservative sediment transport, open sea edges, standing water, clouds, rain and snowfall, rain under clouds in the sim, cloud shadows, seasonal sky and fog, stage editor, the timings in Performance |
-| Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, wet ground smoothing, flower size per species |
+| Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, wet ground smoothing, flower sizing per species |
 | Ximing Luo | ecosystem, seasons, snow | ecosystem rules, walking, wind, population census, soil creep and erosion time-step limit, season clock and temperature, snow cover and melt, dormancy and competition, seeds on the wind, root hold, snow under cloud, near and far detail levels, the 1024 grid, ecosystem benchmarks |
 
 ## Milestones
@@ -658,8 +662,8 @@ The project started as the three separate tracks planned in the [pitch](mileston
 | | Anna | Lilian | Ximing | Resources |
 | --- | --- | --- | --- | --- |
 | M1, Nov 11 | hydraulic and thermal erosion | one parametric flower | four species that spread and die | [write-up](milestones/M1.md), [slides](milestones/M1_slides.pdf) |
-| M2, Nov 18 | live erosion under the plants, clouds, rain | lifecycle animation, petal shading, culling | walking, wind, population census | [write-up](milestones/M2.md), [slides](milestones/M2_slides.pdf) |
-| M3, Nov 30 | season sky and fog, rain and snow under clouds, stage editor | X-Toon shading, terrain feature maps | season clock, snow and melt, dormancy and competition | [write-up](milestones/M3.md), [slides](milestones/M3_slides.pdf) |
+| M2, Nov 18 | live erosion under the plants, clouds, rain | lifecycle-driven animation, petal shading, culling | walking, wind, population census | [write-up](milestones/M2.md), [slides](milestones/M2_slides.pdf) |
+| M3, Nov 30 | season sky and fog, rain and snow under clouds, stage editor | stylized X-Toon shading, compute terrain feature maps, moisture shading | season clock, snow and melt, dormancy and competition | [write-up](milestones/M3.md), [slides](milestones/M3_slides.pdf) |
 | Final, Dec 6 | rain under clouds in the sim, standing water, cloud shadows, performance measurements | flower size per species | seeds on the wind, roots that hold the soil, snow under cloud, detail levels and a 1024 grid | [slides](https://docs.google.com/presentation/d/1t90biU_fPleChhjiTTj1dU3P7wTnGgUFTy0cQyKp5j8/edit?usp=sharing) |
 
 ## References
