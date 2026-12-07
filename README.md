@@ -673,7 +673,7 @@ The project started as the three separate tracks planned in the [pitch](mileston
 | M1, Nov 11 | hydraulic and thermal erosion | one parametric flower | four species that spread and die | [write-up](milestones/M1.md), [slides](milestones/M1_slides.pdf) |
 | M2, Nov 18 | live erosion under the plants, clouds, rain | lifecycle-driven animation, petal shading, culling | walking, wind, population census | [write-up](milestones/M2.md), [slides](milestones/M2_slides.pdf) |
 | M3, Nov 30 | season sky and fog, rain and snow under clouds, stage editor | stylized X-Toon shading, compute terrain feature maps, moisture shading | season clock, snow and melt, dormancy and competition | [write-up](milestones/M3.md), [slides](milestones/M3_slides.pdf) |
-| Final, Dec 6 | rain under clouds in the sim, standing water, cloud shadows, performance measurements | flower size per species | seeds on the wind, roots that hold the soil, snow under cloud, detail levels and a 1024 grid | [slides](https://docs.google.com/presentation/d/1t90biU_fPleChhjiTTj1dU3P7wTnGgUFTy0cQyKp5j8/edit?usp=sharing) |
+| Final, Dec 6 | rain under clouds in the sim, standing water, cloud shadows, performance measurements | per-species flower scale multiplier, fix buffer limiting | seeds on the wind, roots that hold the soil, snow under cloud, detail levels and a 1024 grid | [slides](https://docs.google.com/presentation/d/1t90biU_fPleChhjiTTj1dU3P7wTnGgUFTy0cQyKp5j8/edit?usp=sharing) |
 
 ## References
 
