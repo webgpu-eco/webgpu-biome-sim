@@ -15,7 +15,7 @@
   <a href="https://webgpu-eco.github.io/webgpu-biome-sim/"><b>[Live demo]</b></a><br>
   CIS 5650 final project, Fall 2026<br>
   Anna Dai (<a href="https://www.linkedin.com/in/nanru-dai-8b33a9261/">LinkedIn</a>, <a href="https://annanrudai.com/">Portfolio</a>) ·
-  Lilian Xiao ·
+  Lilian Xiao (<a href="https://www.linkedin.com/in/lilian-xiao/">LinkedIn</a>, <a href="https://lilianxiao.carrd.co/">Portfolio</a>) ·
   Ximing Luo
 </p>
 
@@ -414,13 +414,17 @@ Covered ground also came out smoother, with peaks and pits a single cell wide do
 
 ### Flowers
 
-Each flower is built in the vertex shader from its species parameters, in the spirit of Kuth et al. 2025: the vertex index decides which part (stem, leaf, center, petal) a vertex belongs to and where it sits on it. Flowers grow, open, wilt and brown over their lifecycle, and are culled by frustum and on-screen size.
+Each flower is built in the vertex shader from its species parameters, in the spirit of Kuth et al. 2025: the vertex index decides which part (stem, leaf, center, petal) a vertex belongs to and where it sits on it. Each flower reads its vertex instance to look up its species for correctly specified parameters.  The indices are separated into "quad" patches, defined by uvs (part length from base to tip and part breadth).  Specific flower parameters are user editable in the GUI: specific part toggling, petal and leaf counts, curving/bending, width/thickness, and more. Flowers grow, open, wilt and brown over their lifecycle, and are culled by frustum and on-screen size.
 
 | petal shading | X-Toon shading |
 | --- | --- |
 | <img src="media/flowers/flowers_m2_closeup_2.jpg" height="250"> | <img src="media/flowers/flowers_m3_xtoon_1.jpg" height="250"> |
 
 <!-- TODO Final (Lilian): describe flower size per species: a species scaled below 1 is drawn as up to 4 flowers per cell, one scaled above 1 in fewer cells. -->
+
+| Scale (0.5) | Scale (1.0) |
+| --- | --- |
+| <img height="300" alt="image" src="https://github.com/user-attachments/assets/86503365-c870-4f53-915a-a0db5ff54947" /> | <img height="300" alt="image" src="https://github.com/user-attachments/assets/d3c20aaa-1c7e-4078-8c68-4f08d69342ba" /> |
 
 ## Performance
 
