@@ -312,11 +312,20 @@ The `water` view shows the depth in four bands.
 
 Terrain shading adds sun visibility, ambient occlusion, curvature and ground wetness maps.
 
+<img width="380" height="283" alt="seasoncycle-ezgif com-video-to-gif-converter" src="https://github.com/user-attachments/assets/b1b1eb84-35f1-4dad-b3d0-bcd74613af5f" />
+
+The sun has seasonally-dependent elevations, with smooth blending during seasonal cycling.  Sun visibility contributes to heightfield-based shadows.  Additional quality of shading terrain features are done in a compute pass:
+
+- Sun visibility
+- Ambient occlusion
+- Curvature mapping
+- Ground wetness display
+
+Each frame, a thread per cell computes ray-marched cast shadows.  Ambient occlusion (shown below) is calculated based on angle relative to the horizon; the steepest rise is found amongst 8 directions, and the sine of that angle dictates the portion of sky that becomes blocked.  Curvature mapping is beneficial for ridges and valley cavity shading.
+
 <img src="media/erosion/terrain_m3_occlusion.jpg" width="480">
 
-The sun has seasonally-dependent elevations, with smooth blending during seasonal cycling.  Sun visibility contributes to heightfield-based shadows.  Additional quality of shading terrain features are done in a compute pass; each frame, a thread per cell computes ray-marched cast shadows.  Ambient occlusion (shown above) is calculated based on angle relative to the horizon; the steepest rise is found amongst 8 directions, and the sine of that angle dictates the portion of sky that becomes blocked.  Curvature mapping is beneficial for ridges and valley cavity shading.  Paired with stylized shading, terrain acquires darker "banding" that can more realistically follow terrain features.
-
-"Ground wetness" displays a slightly darkened terrain where water has receded, using the moisture map.  The moisture already includes the erosion simulation's average of water depth, so river channels and floodplains created by erosion become "wet" areas.  To mitigate flickering from rapidly changing moisture information, spatial blurring is used in a separate feature pass, using a filter that removes per-cell noise and softens edges.  For time-based smoothing, a running average with a time constant is used to improve blending, independent from framerate.  Therefore, wet ground areas only change when the water level experience a drastic change, such as when rain and erosion are intense.
+Paired with stylized shading, terrain acquires darker "banding" that can more realistically follow terrain features.  "Ground wetness" displays a slightly darkened terrain where water has receded, using the moisture map.  The moisture already includes the erosion simulation's average of water depth, so river channels and floodplains created by erosion become "wet" areas.  To mitigate flickering from rapidly changing moisture information, spatial blurring is used in a separate feature pass, using a filter that removes per-cell noise and softens edges.  For time-based smoothing, a running average with a time constant is used to improve blending, independent from framerate.  Therefore, wet ground areas only change when the water level experience a drastic change, such as when rain and erosion are intense.
 
 <img width="659" height="350" alt="image" src="https://github.com/user-attachments/assets/09f38483-90d1-404e-8180-88950db1c97d" />
 
