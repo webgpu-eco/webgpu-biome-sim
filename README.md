@@ -429,15 +429,19 @@ Covered ground also came out smoother, with peaks and pits a single cell wide do
 
 Each flower is built in the vertex shader from its species parameters, in the spirit of Kuth et al. 2025: the vertex index decides which part (stem, leaf, center, petal) a vertex belongs to and where it sits on it. Each flower reads its vertex instance to look up its species for correctly specified parameters.  The indices are separated into "quad" patches, defined by uvs (part length from base to tip and part breadth).  Specific flower parameters are user editable in the GUI: specific part toggling, petal and leaf counts, curving/bending, width/thickness, and more. Flowers grow, open, wilt and brown over their lifecycle, and are culled by frustum and on-screen size.
 
+There are two key culling features: flower culling and per-part culling.  Bounding spheres are computed per-species on the CPU, scaled per plant by size.  A part (such as petals and leaves) is dropped if its on-screen size falls below a part-specific threshold.  The larger culling feature comes from a view-frustum test using Gribb-Hartmann plane extraction, which is relatively cheap, since it avoids inverse matrices and corner calculations.  If a bounding sphere is fully behind any one plane, the entire flower is culled before obtaining an instance slot.
+
 | petal shading | X-Toon shading |
 | --- | --- |
 | <img src="media/flowers/flowers_m2_closeup_2.jpg" height="250"> | <img src="media/flowers/flowers_m3_xtoon_1.jpg" height="250"> |
 
-Each flower species has a scaling parameter to control the size of an individual flower.  During the compact pass, the plant's size is ultimately multiplied by this value.  The culling sphere also scales with the flower, ensuring that larger flowers will not be clipped early, and smaller flowers will be "dropped" once they are too small.  The flower drawing shader, flower-part culling, and physical deformations (wind sway) are unaffected.  In the simulation, only one plant is permitted per grid cell, so a very small scale might lead to a sparser look.  In compact, each occupied cell is treated as a "patch" of the current species, and draws roughly one over the scale squared of flowers there.  For instance, at half size, a cell will show up to four flowers.  At a doubled size, only around one out of four cells will show a flower.  This helps to balance plant ground coverage.  Flowers belonging in a patch will share the cell's lifecycle information (sprouting, blooming, wilting).
+Each flower species has a scaling parameter to control the size of an individual flower.  During the compact pass, the plant's size is ultimately multiplied by this value.  The culling sphere also scales with the flower, ensuring that larger flowers will not be clipped early, and smaller flowers will be "dropped" once they are too small.  The flower drawing shader, flower-part culling, and physical deformations (wind sway) are unaffected.
 
 | Scale (0.5) | Scale (1.0) |
 | --- | --- |
 | <img height="300" alt="image" src="https://github.com/user-attachments/assets/86503365-c870-4f53-915a-a0db5ff54947" /> | <img height="300" alt="image" src="https://github.com/user-attachments/assets/d3c20aaa-1c7e-4078-8c68-4f08d69342ba" /> |
+
+In the simulation, only one plant is permitted per grid cell, so a very small scale might lead to a sparser look.  In compact, each occupied cell is treated as a "patch" of the current species, and draws roughly one over the scale squared of flowers there.  For instance, at half size, a cell will show up to four flowers.  At a doubled size, only around one out of four cells will show a flower.  This helps to balance plant ground coverage.  Flowers belonging in a patch will share the cell's lifecycle information (sprouting, blooming, wilting).
 
 ## Performance
 
@@ -650,12 +654,11 @@ Rain moves pink and yellow in opposite directions, because pink needs wet ground
 </details>
 
 ## Contributions
-<!-- TODO Final (Lilian): update contribution and final milestone below -->
 
 | | area | work |
 | --- | --- | --- |
 | Anna Dai | terrain, weather, nodes | erosion sim and integrating it into the ecosystem, conservative sediment transport, open sea edges, standing water, clouds, rain and snowfall, rain under clouds in the sim, cloud shadows, seasonal sky and fog, stage editor, the timings in Performance |
-| Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, wet ground smoothing, flower sizing per species |
+| Lilian Xiao | flowers and culling | parametric flowers, lifecycle animation, petal shading, wilting, culling, X-Toon shading, terrain feature maps, seasonal sun elevations, wet ground shading and smoothing, flower scaling per species |
 | Ximing Luo | ecosystem, seasons, snow | ecosystem rules, walking, wind, population census, soil creep and erosion time-step limit, season clock and temperature, snow cover and melt, dormancy and competition, seeds on the wind, root hold, snow under cloud, near and far detail levels, the 1024 grid, ecosystem benchmarks |
 
 ## Milestones
